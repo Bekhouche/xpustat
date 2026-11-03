@@ -18,8 +18,13 @@ local table with a host column.
 from __future__ import annotations
 
 import json
+import os
 import shlex
 import subprocess
+import sys
+import tempfile
+import threading
+import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -85,8 +90,57 @@ def query_hosts(urls: List[str], timeout: float = 5.0, workers: int = 16) -> Lis
         return list(pool.map(lambda u: _fetch(u, timeout), urls))
 
 
+#: ``xpustat --json`` with metadata (0.7.0 and later) and a fallback for older
+#: remotes. ``~/.local/bin`` (pipx, uv tool) is added to PATH because a
+#: non-interactive ssh shell does not read the profile that adds it.
+_PATH = 'PATH="$HOME/.local/bin:$PATH" '
+DEFAULT_COMMAND = _PATH + "xpustat --json --meta{cpu} || " + _PATH + "xpustat --json{cpu}"
+#: Streaming variant: one JSON line per frame over one ssh session.
+STREAM_COMMAND = _PATH + "xpustat --json --meta -i {interval}{cpu}"
+
+
+def default_command(include_cpu: bool = False, stream_interval: Optional[float] = None) -> str:
+    cpu = " --cpu" if include_cpu else ""
+    if stream_interval:
+        return STREAM_COMMAND.format(interval=f"{stream_interval:g}", cpu=cpu)
+    return DEFAULT_COMMAND.format(cpu=cpu)
+
+
+def ssh_argv(host: str, command: str, timeout: float, multiplex: bool = True) -> List[str]:
+    """
+    ``ssh`` arguments: batch mode, a connect timeout and, on POSIX, connection
+    multiplexing so repeated polls of one host reuse one TCP and key exchange
+    (``ControlMaster=auto``, persisted 60 s). ``XPUSTAT_SSH_OPTS`` adds options,
+    ``XPUSTAT_SSH_NO_MULTIPLEX=1`` turns multiplexing off.
+    """
+    argv = ["ssh", "-o", "BatchMode=yes", "-o", f"ConnectTimeout={int(max(timeout, 1))}"]
+    sock = _control_socket_dir()
+    if multiplex and sock and not os.environ.get("XPUSTAT_SSH_NO_MULTIPLEX"):
+        argv += ["-o", "ControlMaster=auto", "-o", "ControlPersist=60",
+                 "-o", f"ControlPath={os.path.join(sock, 'xpustat-ssh-%C')}"]
+    extra = os.environ.get("XPUSTAT_SSH_OPTS")
+    if extra:
+        argv += shlex.split(extra)
+    return argv + [host, command]
+
+
+def _control_socket_dir() -> Optional[str]:
+    """
+    A short writable directory for ssh control sockets, or ``None`` to skip
+    multiplexing. Unix socket paths are limited to about 100 characters and
+    the per-user temp directory on macOS alone is longer than that, so ``/tmp``
+    is preferred; OpenSSH on Windows has no multiplexing.
+    """
+    if sys.platform == "win32":
+        return None
+    for d in ("/tmp", tempfile.gettempdir()):
+        if len(d) + len("/xpustat-ssh-") + 40 < 100 and os.path.isdir(d) and os.access(d, os.W_OK):
+            return d
+    return None
+
+
 def _ssh(host: str, command: str, timeout: float) -> RemoteHost:
-    argv = ["ssh", "-o", "BatchMode=yes", "-o", f"ConnectTimeout={int(max(timeout, 1))}", host, command]
+    argv = ssh_argv(host, command, timeout)
     try:
         r = subprocess.run(argv, capture_output=True, text=True, timeout=timeout + 10)
     except subprocess.TimeoutExpired:
@@ -111,13 +165,14 @@ def query_ssh(hosts: List[str], command: Optional[str] = None, include_cpu: bool
     """
     Run xpustat on each host over SSH and parse its JSON.
 
-    ``command`` defaults to ``xpustat --json`` (plus ``--cpu`` when
+    ``command`` defaults to ``xpustat --json --meta`` with a fallback to
+    ``xpustat --json`` for remotes older than 0.7.0 (plus ``--cpu`` when
     *include_cpu*); pass another string for a checkout, e.g.
     ``"cd ~/xpustat && PYTHONPATH=. python3 -m xpustat.cli --json"``.
     """
     if not hosts:
         return []
-    cmd = command or ("xpustat --json" + (" --cpu" if include_cpu else ""))
+    cmd = command or default_command(include_cpu)
     with ThreadPoolExecutor(max_workers=min(workers, len(hosts))) as pool:
         return list(pool.map(lambda h: _ssh(h, cmd, timeout), hosts))
 
@@ -134,3 +189,104 @@ def devices_of(host: RemoteHost) -> List[dict]:
 
 def shell_quote(command: str) -> str:
     return " ".join(shlex.quote(p) for p in shlex.split(command))
+
+
+# ---------------------------------------------------------------------------
+# Streaming: one ssh session per host, one JSON line per frame
+# ---------------------------------------------------------------------------
+
+class StreamingSSH:
+    """
+    Keep one ``ssh host 'xpustat --json --meta -i N'`` process and parse each
+    line it prints. :attr:`latest` is the newest :class:`RemoteHost`; a host
+    whose stream dies is reported with the error and restarted with a
+    backoff. A remote that does not know ``--meta`` (before 0.7.0) exits at
+    once with a usage error; :attr:`unsupported` is then set so the caller
+    can fall back to per-poll queries.
+    """
+
+    def __init__(self, host: str, interval: float = 5.0, include_cpu: bool = False,
+                 command: Optional[str] = None, timeout: float = 15.0) -> None:
+        self.host = host
+        self.interval = max(0.5, float(interval))
+        self.command = command or default_command(include_cpu, stream_interval=self.interval)
+        self.timeout = timeout
+        self.latest: Optional[RemoteHost] = None
+        self.updated: float = 0.0
+        self.unsupported = False
+        self.frames = 0
+        self._proc: Optional[subprocess.Popen] = None
+        self._thread: Optional[threading.Thread] = None
+        self._stop = threading.Event()
+        self._lock = threading.Lock()
+
+    def start(self) -> "StreamingSSH":
+        if self._thread is None:
+            self._thread = threading.Thread(target=self._run, name=f"xpustat-stream-{self.host}", daemon=True)
+            self._thread.start()
+        return self
+
+    def stop(self) -> None:
+        self._stop.set()
+        proc = self._proc
+        if proc is not None and proc.poll() is None:
+            try:
+                proc.terminate()
+            except OSError:
+                pass
+        if self._thread is not None:
+            self._thread.join(timeout=2)
+            self._thread = None
+
+    def _set(self, rh: RemoteHost) -> None:
+        with self._lock:
+            self.latest = rh
+            self.updated = time.time()
+
+    def _run(self) -> None:
+        backoff = 2.0
+        while not self._stop.is_set():
+            try:
+                self._proc = subprocess.Popen(ssh_argv(self.host, self.command, self.timeout),
+                                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
+            except OSError as exc:
+                self._set(RemoteHost(self.host, error=str(exc)))
+                self._stop.wait(backoff)
+                continue
+            got_frame = False
+            assert self._proc.stdout is not None
+            for line in self._proc.stdout:
+                if self._stop.is_set():
+                    break
+                line = line.strip()
+                if not line.startswith("{"):
+                    continue
+                try:
+                    self._set(_from_payload(self.host, json.loads(line)))
+                    self.frames += 1
+                    got_frame = True
+                    backoff = 2.0
+                except ValueError:
+                    continue
+            err = ""
+            try:
+                err = (self._proc.stderr.read() if self._proc.stderr else "") or ""
+            except Exception:
+                pass
+            code = self._proc.wait()
+            if self._stop.is_set():
+                break
+            last = err.strip().splitlines()[-1] if err.strip() else f"ssh exit {code}"
+            if not got_frame and ("unrecognized arguments" in err or "--meta" in err or "can't be used together" in err):
+                self.unsupported = True
+                self._set(RemoteHost(self.host, error="remote xpustat predates streaming (--json -i); polling instead"))
+                return
+            prev = self.latest
+            if prev is not None and prev.ok:
+                stale = RemoteHost(self.host, devices=prev.devices, hostname=prev.hostname,
+                                   query_time=prev.query_time, version=prev.version, error=last[:120])
+                self._set(stale)
+            else:
+                self._set(RemoteHost(self.host, error=last[:120]))
+            self._stop.wait(backoff)
+            backoff = min(backoff * 2, 60.0)

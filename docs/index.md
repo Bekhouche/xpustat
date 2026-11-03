@@ -18,10 +18,11 @@ Each query runs in three stages:
 |---|---|
 | [Installation](installation.md) | pip, conda, optional native bindings, what each vendor needs |
 | [Command line](cli.md) | every flag, the output columns, watch mode, JSON |
-| [Python API](python-api.md) | `query_all`, collections, per-vendor fields, JSON schema |
+| [Python API](python-api.md) | `query_all`, collections, per-vendor fields, `monitor()`, training callbacks, JSON Schema |
 | [Device selection](device-selection.md) | `pick_device`, `*_VISIBLE_DEVICES`, `torch_device` |
 | [Prometheus](prometheus.md) | the exporter, the metrics, a scrape configuration |
-| [Web UI](web-ui.md) | `--ui`: the browser page for one machine or a cluster over ssh |
+| [Web UI](web-ui.md) | `--ui`: the browser page for one machine or a cluster over ssh, history, alerts |
+| [Deployment](deployment.md) | container, systemd, Kubernetes, Grafana dashboard, webhooks, `--check` |
 | [Backends](backends.md) | one section per vendor: command used, fields, limits, test status |
 | [Contributing](contributing.md) | adding a backend, running the tests, hardware test scripts |
 

@@ -637,6 +637,19 @@ def _run_remote(args, include_cpu: bool) -> None:
             out.extend(lines or [_c("1;34", f"{label:<{width}} ") + _dim("no accelerators detected")])
         return out
 
+    if args.select is not None:
+        from ._device import pick_remote
+        chosen = pick_remote([h.to_dict() for h in fetch()], n=args.select, vendor=args.filter, by=args.by,
+                             min_free_mb=args.min_free, include_cpu=include_cpu)
+        if not chosen:
+            sys.stderr.write("xpustat: no device matches the selection on any reachable host\n")
+            sys.exit(1)
+        if args.json:
+            print(json.dumps(chosen, indent=2))
+        else:
+            for c in chosen:
+                print(f"{c['hostname']}\t{c['vendor']}\t{c['index']}\t{int(c['mem_free_mb'])}")
+        return
     if args.json:
         print(json.dumps([h.to_dict() for h in fetch()], indent=2))
         return
@@ -663,9 +676,59 @@ def _run_remote(args, include_cpu: bool) -> None:
             os.system("cls" if os.name == "nt" else "clear")
 
 
+def _stream_json(args, include_cpu: bool) -> None:
+    """``--json -i N``: one compact JSON line per refresh, with metadata, until -n or Ctrl+C."""
+    interval = args.interval if args.interval and args.interval > 0 else 1.0
+    n = 0
+    try:
+        while True:
+            stats = query_all(parallel=True, include_cpu=include_cpu)
+            sys.stdout.write(stats.to_json(indent=None, metadata=True) + "\n")
+            sys.stdout.flush()
+            n += 1
+            if args.count and n >= args.count:
+                break
+            time.sleep(interval)
+    except (KeyboardInterrupt, BrokenPipeError):
+        pass
+
+
+def _thresholds(args):
+    from .alerts import Thresholds
+    return Thresholds(max_temp_c=args.max_temp if args.max_temp and args.max_temp > 0 else None,
+                      throttled=not args.no_alert_throttle, min_free_mb=args.min_free or None)
+
+
+def _run_check(args, include_cpu: bool) -> int:
+    """``--check``: alerts for this machine or the given hosts; exit 1 when any."""
+    import json
+    from .alerts import evaluate, evaluate_local, format_alerts
+    th = _thresholds(args)
+    if args.hosts or args.ssh:
+        from .remote import query_hosts, query_ssh
+        hosts = []
+        if args.hosts:
+            hosts += [h.to_dict() for h in query_hosts(args.hosts, timeout=args.timeout)]
+        if args.ssh:
+            hosts += [h.to_dict() for h in query_ssh(args.ssh, command=args.ssh_command, include_cpu=include_cpu,
+                                                     timeout=args.timeout)]
+        alerts = evaluate(hosts, th)
+    else:
+        alerts = evaluate_local(query_all(parallel=True, include_cpu=include_cpu), th, host=socket.gethostname())
+    if args.filter:
+        alerts = [a for a in alerts if a.vendor is None or a.vendor in args.filter]
+    if args.json:
+        print(json.dumps([a.to_dict() for a in alerts], indent=2))
+    else:
+        print(format_alerts(alerts))
+    return 1 if alerts else 0
+
+
 def _run_ui(args, include_cpu: bool) -> None:
     """``--ui``: the browser page, local or across --hosts / --ssh / --hosts-file."""
     from .ui import ClusterCollector, read_hosts_file, serve_ui, split_hosts
+    from .history import History, parse_duration
+    from .alerts import Notifier
     urls = list(args.hosts or [])
     ssh = list(args.ssh or [])
     if args.hosts_file:
@@ -677,14 +740,25 @@ def _run_ui(args, include_cpu: bool) -> None:
         urls += [u for u in more_urls if u not in urls]
         ssh += [h for h in more_ssh if h not in ssh]
     interval = args.interval if args.interval and args.interval > 0 else None
-    cluster = None
-    if urls or ssh:
-        cluster = ClusterCollector(urls=urls, ssh=ssh, command=args.ssh_command, include_cpu=include_cpu,
-                                   interval=interval or 5.0, timeout=args.timeout,
-                                   local=None if args.no_local else True)  # type: ignore[arg-type]
+    try:
+        window = parse_duration(args.history)
+    except ValueError:
+        sys.stderr.write(f"xpustat: --history takes a duration like 15m or 2h, not {args.history!r}\n")
+        sys.exit(1)
+    remote = bool(urls or ssh)
+    if args.no_local and not remote:
+        sys.stderr.write("xpustat: --no-local needs --hosts, --ssh or --hosts-file\n")
+        sys.exit(1)
+    cluster = ClusterCollector(urls=urls, ssh=ssh, command=args.ssh_command, include_cpu=include_cpu,
+                               interval=interval or (5.0 if remote else 2.0), timeout=args.timeout,
+                               local=None if args.no_local else True,  # type: ignore[arg-type]
+                               stream=not args.no_stream and not args.ssh_command,
+                               history=History(window=window, path=args.history_file),
+                               thresholds=_thresholds(args),
+                               notifier=Notifier(args.alert_url, cooldown=args.alert_cooldown))
     try:
         serve_ui(port=args.port, host=args.host or "127.0.0.1", max_age=max(args.cache_ttl, 0.0),
-                 include_cpu=include_cpu, cluster=cluster, interval=interval or 2.0)
+                 include_cpu=include_cpu, cluster=cluster)
     except OSError as exc:
         sys.stderr.write(f"xpustat: cannot bind {args.host or '127.0.0.1'}:{args.port}: {exc}\n")
         sys.exit(1)
@@ -717,6 +791,9 @@ def _run_record(args, include_cpu: bool) -> None:
 
 def _run_replay(args) -> None:
     import json
+    if args.replay.endswith((".sqlite", ".db", ".sqlite3")):
+        _run_replay_sqlite(args)
+        return
     frames = []
     with _open_record(args.replay, "r") as f:
         for line in f:
@@ -741,6 +818,42 @@ def _run_replay(args) -> None:
         lines = _frame_lines(devices, "", args)
         for line in lines or [_dim("  no accelerators detected")]:
             print(line)
+        if interval > 0 and i + 1 < len(frames):
+            try:
+                time.sleep(interval)
+            except KeyboardInterrupt:
+                break
+            if sys.stdout.isatty():
+                os.system("cls" if os.name == "nt" else "clear")
+
+
+def _run_replay_sqlite(args) -> None:
+    """Replay a ``--history-file``: one frame per collector refresh, every host in it."""
+    import json
+    from .history import read_sqlite_frames
+    try:
+        frames = read_sqlite_frames(args.replay)
+    except Exception as exc:
+        sys.stderr.write(f"xpustat: cannot read {args.replay}: {exc}\n")
+        sys.exit(1)
+    if not frames:
+        sys.stderr.write(f"xpustat: no frames in {args.replay}\n")
+        sys.exit(1)
+    if args.json:
+        print(json.dumps(frames, indent=2))
+        return
+    interval = args.interval if args.interval and args.interval > 0 else 0.0
+    for i, fr in enumerate(frames):
+        hosts = fr["hosts"]
+        width = max(len(h.get("hostname") or h["host"]) for h in hosts)
+        if not args.no_header:
+            when = datetime.datetime.fromtimestamp(fr["t"]).strftime("%a %b %d  %H:%M:%S  %Y")
+            print(f"{_bold('xpustat')}{_dim('  ·  ')}{len(hosts)} host(s){_dim('  ·  ')}{when}{_dim('  ·  ')}frame {i + 1}/{len(frames)}")
+        for h in hosts:
+            label = h.get("hostname") or h["host"]
+            lines = _frame_lines(h["devices"], label, args, width)
+            for line in lines or [_c("1;34", f"{label:<{width}} ") + _dim("no accelerators detected")]:
+                print(line)
         if interval > 0 and i + 1 < len(frames):
             try:
                 time.sleep(interval)
@@ -854,6 +967,9 @@ def main() -> None:
             "  xpustat --ssh n1 n2 -a       # agentless cluster view over ssh\n"
             "  xpustat --record run.ndjson.gz -i 1 -n 60; xpustat --replay run.ndjson.gz -i 0.2\n"
             "  xpustat --prometheus         # Prometheus text format, once\n"
+            "  xpustat --json --meta -i 5   # one JSON line per refresh, for pipes and streaming\n"
+            "  xpustat --check --max-temp 80  # exit 1 when any device is hot, throttled, faulty, or a host is down\n"
+            "  xpustat --select 2 --ssh n1 n2 # the 2 freest devices across the cluster\n"
             "  xpustat --ui                 # browser page at http://127.0.0.1:9400/\n"
             "  xpustat --ui --ssh n1 n2 --cpu -i 5 --port 8080   # one page for the whole cluster\n"
             "  xpustat --serve-prometheus 9400   # /metrics endpoint for Prometheus\n"
@@ -920,7 +1036,11 @@ def main() -> None:
 
     parser.add_argument("--doctor",  action="store_true",
                         help="Explain each backend: tool found, probe result, native binding, env vars, devices, errors.")
-    parser.add_argument("--json",    action="store_true", help="Print raw JSON.")
+    parser.add_argument("--json",    action="store_true",
+                        help="Print raw JSON; with -i, one compact JSON line per refresh (streaming).")
+    parser.add_argument("--meta", action="store_true",
+                        help="With --json: wrap the devices in hostname, query_time and xpustat_version.")
+    parser.add_argument("--schema", action="store_true", help="Print the JSON Schema of the device payload and exit.")
     parser.add_argument("--prometheus", action="store_true",
                         help="Print metrics in Prometheus text format and exit.")
 
@@ -928,7 +1048,8 @@ def main() -> None:
     sel = parser.add_argument_group("device selection (prints VAR=ids lines for the shell)")
     sel.add_argument("--select", metavar="N", type=int, default=None,
                      help="Pick the N best devices and print e.g. CUDA_VISIBLE_DEVICES=2,0. "
-                          "Use as: export $(xpustat --select 2). Honours -f.")
+                          "Use as: export $(xpustat --select 2). Honours -f. With --hosts/--ssh: one "
+                          "'host vendor index free_mb' line per device across the cluster (--json for dicts).")
     sel.add_argument("--by", choices=["mem_free", "mem_used", "util", "index"], default="mem_free",
                      help="Ranking for --select (default: mem_free).")
     sel.add_argument("--min-free", metavar="MB", type=int, default=0,
@@ -946,6 +1067,23 @@ def main() -> None:
                      help="Read hosts for --ui from FILE, one per line: exporter URLs or ssh hosts; # comments.")
     srv.add_argument("--no-local", action="store_true",
                      help="With --ui and remote hosts: leave this machine out of the page.")
+    srv.add_argument("--no-stream", action="store_true",
+                     help="With --ui --ssh: poll each host per refresh instead of keeping one streaming ssh session.")
+    srv.add_argument("--history", metavar="DURATION", default="15m",
+                     help="With --ui: keep this much per-device history in memory for the page (e.g. 30m, 2h; default 15m).")
+    srv.add_argument("--history-file", metavar="FILE", default=None,
+                     help="With --ui: also append every frame to this SQLite file; replay it with --replay FILE.")
+    srv.add_argument("--alert-url", metavar="URL", default=None,
+                     help="With --ui: POST new alerts as JSON to this webhook (Slack, Teams, anything).")
+    srv.add_argument("--alert-cooldown", metavar="SECS", type=float, default=1800.0,
+                     help="Re-send a still-active alert after SECS (default 1800).")
+    chk = parser.add_argument_group("health check and alerts")
+    chk.add_argument("--check", action="store_true",
+                     help="Evaluate the alert thresholds, print the alerts and exit 1 when there is any "
+                          "(0 when clean); works with --hosts/--ssh. For cron, CI and liveness probes.")
+    chk.add_argument("--max-temp", metavar="C", type=float, default=85.0,
+                     help="Temperature alert threshold in °C (default 85); 0 disables.")
+    chk.add_argument("--no-alert-throttle", action="store_true", help="Do not alert on throttled devices.")
     srv.add_argument("--serve-prometheus", metavar="PORT", type=int, default=None,
                      help="Serve Prometheus metrics at http://0.0.0.0:PORT/metrics (fresh query per scrape).")
     srv.add_argument("--cache-ttl", metavar="SECS", type=float, default=0.0,
@@ -958,6 +1096,14 @@ def main() -> None:
     if args.print_completion:
         print(_completion_script(parser, args.print_completion))
         return
+
+    if args.schema:
+        from .schema import dumps
+        print(dumps())
+        return
+
+    if args.check:
+        sys.exit(_run_check(args, include_cpu))
 
     if args.ui:
         _run_ui(args, include_cpu)
@@ -1023,9 +1169,10 @@ def main() -> None:
     if args.json:
         import json
         if args.interval is None or args.interval > 0:
-            sys.stderr.write("Error: --json and --interval/-i can't be used together.\n")
-            sys.exit(1)
-        print(json.dumps(query_all(parallel=True, include_cpu=include_cpu).to_dict(), indent=2))
+            _stream_json(args, include_cpu)
+            return
+        stats = query_all(parallel=True, include_cpu=include_cpu)
+        print(stats.to_json(indent=2, metadata=True) if args.meta else json.dumps(stats.to_dict(), indent=2))
         return
 
     show_all = args.show_all

@@ -105,18 +105,90 @@ def _opt(samples: Dict[str, List[str]], name: str, lbl: str, value: Any) -> None
     samples[name].append(f"{name}{lbl} {_fmt(value)}")
 
 
-def to_prometheus(collection: Any) -> str:
-    """Render *collection* (an ``XPUStatCollection``) in Prometheus text format."""
+def to_prometheus(collection: Any, host: Optional[str] = None) -> str:
+    """
+    Render *collection* (an ``XPUStatCollection``) in Prometheus text format.
+    With *host*, every sample carries a ``host`` label (the cluster exporter).
+    """
     samples: Dict[str, List[str]] = {name: [] for name, _, _ in _METRICS}
     vendor_counts: Dict[str, int] = {}
+    _render_into(samples, vendor_counts, [(v, list(collection[v])) for v in collection.to_dict().keys()], host)
+    return _finish(samples, vendor_counts, host)
 
-    for vendor in collection.to_dict().keys():
-        devices = list(collection[vendor])
-        vendor_counts[vendor] = len(devices)
+
+def to_prometheus_hosts(hosts: List[dict]) -> str:
+    """
+    Render a ``/cluster`` host list (``to_dict()`` payloads) with a ``host`` label
+    on every sample, plus ``xpustat_host_up{host} 0|1`` and ``xpustat_host_stale``.
+    Hosts that are down contribute only the ``up`` sample.
+    """
+    from ._process import ProcessInfo
+    samples: Dict[str, List[str]] = {name: [] for name, _, _ in _METRICS + _HOST_METRICS}
+    vendor_counts: Dict[str, int] = {}
+    up_lines: List[str] = []
+    stale_lines: List[str] = []
+    for h in hosts:
+        label = h.get("hostname") or h.get("host") or "?"
+        down = bool(h.get("error")) and not h.get("stale")
+        up_lines.append(f'xpustat_host_up{{host="{_escape(label)}"}} {0 if down else 1}')
+        stale_lines.append(f'xpustat_host_stale{{host="{_escape(label)}"}} {1 if h.get("stale") else 0}')
+        if down:
+            continue
+        vendors = []
+        for vendor, devs in (h.get("devices") or {}).items():
+            objs = []
+            for d in devs or []:
+                if isinstance(d, dict):
+                    objs.append(_DictDevice(vendor, d, ProcessInfo))
+            vendors.append((vendor, objs))
+        _render_into(samples, vendor_counts, vendors, label)
+    samples["xpustat_host_up"] = up_lines
+    samples["xpustat_host_stale"] = stale_lines
+    return _finish(samples, vendor_counts, None, metrics=_METRICS + _HOST_METRICS)
+
+
+_HOST_METRICS = [
+    ("xpustat_host_up", "gauge", "1 when the host answered the last poll, 0 when it is down."),
+    ("xpustat_host_stale", "gauge", "1 when the host's values are its last good snapshot."),
+]
+
+
+class _DictDevice:
+    """A ``to_dict()`` device as the attribute object the renderer expects."""
+
+    def __init__(self, vendor: str, d: dict, proc_cls) -> None:
+        from .cli import _index_label_from_dict
+        from ._device import TORCH_DEVICE_TYPE
+        self._d = d
+        self.vendor = vendor
+        self.index_label = _index_label_from_dict(vendor, d)
+        self.name = d.get("name")
+        self.mem_used_mb = d.get("mem_used_mb") or 0
+        self.mem_total_mb = d.get("mem_total_mb") or 0
+        free = d.get("mem_free_mb")
+        self.mem_free_mb = free if free is not None else max(self.mem_total_mb - self.mem_used_mb, 0)
+        self.util_pct = d.get("util_pct", d.get("ai_core_pct"))
+        dtype = TORCH_DEVICE_TYPE.get(vendor)
+        self.torch_device = f"{dtype}:{self.index_label}" if dtype and dtype not in ("mps", "cpu") else (dtype or "")
+        self.processes = [proc_cls(**{k: p.get(k) for k in proc_cls.__slots__}) for p in d.get("processes") or [] if isinstance(p, dict)]
+        self.mig_instances = [_DictDevice(vendor, m, proc_cls) for m in d.get("mig_instances") or [] if isinstance(m, dict)]
+        if "mig_index" in d or "profile" in d:
+            self.index_label = d.get("uuid") or f"{d.get('mig_index')}"
+            self.torch_device = ""  # a MIG instance is addressed by UUID, not by index
+
+    def __getattr__(self, name):
+        return self._d.get(name)
+
+
+def _render_into(samples: Dict[str, List[str]], vendor_counts: Dict[str, int], vendors, host: Optional[str]) -> None:
+    for vendor, devices in vendors:
+        vendor_counts[vendor] = vendor_counts.get(vendor, 0) + len(devices)
         # MIG instances are exported as devices of their own, labelled parent/gi.ci.
         devices = devices + [m for d in devices for m in (getattr(d, "mig_instances", None) or [])]
         for dev in devices:
             base = {"vendor": vendor, "index": dev.index_label, "name": dev.name}
+            if host is not None:
+                base = {"host": host, **base}
             info = dict(base)
             info["arch"] = _arch(dev)
             info["torch_device"] = dev.torch_device
@@ -173,12 +245,16 @@ def to_prometheus(collection: Any) -> str:
                     samples["xpustat_process_rss_bytes"].append(
                         f"xpustat_process_rss_bytes{plbl} {int(rss) * _MIB}")
 
+
+
+def _finish(samples: Dict[str, List[str]], vendor_counts: Dict[str, int], host: Optional[str],
+            metrics=None) -> str:
     for vendor, count in vendor_counts.items():
-        samples["xpustat_scrape_devices"].append(
-            f'xpustat_scrape_devices{{vendor="{_escape(vendor)}"}} {count}')
+        lbl = f'vendor="{_escape(vendor)}"' if host is None else f'host="{_escape(host)}",vendor="{_escape(vendor)}"'
+        samples["xpustat_scrape_devices"].append(f"xpustat_scrape_devices{{{lbl}}} {count}")
 
     out: List[str] = []
-    for name, mtype, help_text in _METRICS:
+    for name, mtype, help_text in (metrics or _METRICS):
         lines = samples[name]
         if not lines:
             continue

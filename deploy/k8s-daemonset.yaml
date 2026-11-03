@@ -1,0 +1,45 @@
+# One xpustat exporter per node, scraped by Prometheus through the pod
+# annotations. hostPID lets the exporter see process names and containers;
+# the NVIDIA device plugin exposes nvidia-smi through the runtime.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: xpustat
+  namespace: monitoring
+  labels: {app: xpustat}
+spec:
+  selector:
+    matchLabels: {app: xpustat}
+  template:
+    metadata:
+      labels: {app: xpustat}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9400"
+        prometheus.io/path: "/metrics"
+    spec:
+      hostPID: true
+      tolerations:
+        - operator: Exists          # run on GPU nodes with taints too
+      containers:
+        - name: xpustat
+          image: ghcr.io/bekhouche/xpustat:latest   # or build deploy/Dockerfile
+          args: ["--serve-prometheus", "9400", "--cpu", "--cache-ttl", "5"]
+          ports:
+            - {name: metrics, containerPort: 9400}
+          resources:
+            limits:
+              nvidia.com/gpu: 0         # no GPU reserved; the runtime still injects nvidia-smi
+          env:
+            - {name: NVIDIA_VISIBLE_DEVICES, value: all}
+            - {name: NVIDIA_DRIVER_CAPABILITIES, value: utility}
+          securityContext:
+            privileged: false
+          readinessProbe:
+            httpGet: {path: /json, port: 9400}
+            periodSeconds: 30
+          livenessProbe:
+            exec:
+              command: ["xpustat", "--check", "--max-temp", "0", "--no-alert-throttle"]
+            periodSeconds: 60
+            timeoutSeconds: 20

@@ -194,7 +194,7 @@ def test_cli_ui_flags(monkeypatch, tmp_path):
     seen.clear()
     monkeypatch.setattr(sys, "argv", ["xpustat", "--ui"])
     cli.main()
-    assert seen["port"] == 9400 and seen["host"] == "127.0.0.1" and seen["cluster"] is None and seen["interval"] == 2.0
+    assert seen["port"] == 9400 and seen["host"] == "127.0.0.1" and seen["cluster"].remote is False and seen["cluster"].interval == 2.0
 
 
 def test_collector_includes_local_machine_first():

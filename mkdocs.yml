@@ -11,6 +11,7 @@ nav:
   - Device selection: device-selection.md
   - Prometheus: prometheus.md
   - Web UI: web-ui.md
+  - Deployment: deployment.md
   - Backends: backends.md
   - Contributing: contributing.md
 

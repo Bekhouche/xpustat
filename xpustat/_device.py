@@ -432,3 +432,62 @@ def pick_device(
     # Stable tie-break on physical index so results are deterministic.
     candidates.sort(key=lambda d: (key(d), d.device_index))
     return candidates[:max(n, 0)]
+
+
+# ---------------------------------------------------------------------------
+# Cluster-wide selection over ``/cluster`` payloads
+# ---------------------------------------------------------------------------
+
+def pick_remote(hosts: Sequence[dict], n: int = 1, vendor: Union[str, Sequence[str], None] = None,
+                by: str = "mem_free", min_free_mb: int = 0, include_cpu: bool = False) -> List[dict]:
+    """
+    The cluster analogue of :func:`pick_device`: rank every device of every
+    reachable host in a ``/cluster`` host list and return the *n* best as
+    dicts ``{"host", "hostname", "vendor", "index", "name", "mem_free_mb",
+    "mem_used_mb", "mem_total_mb", "util_pct", "torch_device", "env"}``,
+    where ``env`` is the visible-devices assignment for that one device.
+    Stale hosts are skipped: a snapshot from a host that stopped answering
+    is no basis for placing a job. The CPU row is never a candidate unless
+    *include_cpu*.
+    """
+    if by not in _SORT_KEYS:
+        raise ValueError(f"Unknown ranking {by!r}. Valid: {', '.join(_SORT_KEYS)}")
+    vendors: Optional[List[str]] = None
+    if vendor is not None:
+        vendors = [vendor] if isinstance(vendor, str) else list(vendor)
+    from .cli import _index_label_from_dict
+    out: List[dict] = []
+    for h in hosts:
+        if h.get("error") or h.get("stale"):
+            continue
+        label = h.get("hostname") or h.get("host") or "?"
+        for v, devs in (h.get("devices") or {}).items():
+            if vendors is not None and v not in vendors:
+                continue
+            if v == "cpu" and not include_cpu:
+                continue
+            for d in devs or []:
+                if not isinstance(d, dict):
+                    continue
+                total = d.get("mem_total_mb") or 0
+                used = d.get("mem_used_mb") or 0
+                free = d.get("mem_free_mb")
+                free = max(total - used, 0) if free is None else free
+                if free < min_free_mb:
+                    continue
+                idx = _index_label_from_dict(v, d)
+                util = d.get("util_pct", d.get("ai_core_pct"))
+                dtype = TORCH_DEVICE_TYPE.get(v)
+                torch = f"{dtype}:{idx}" if dtype and dtype not in ("mps", "cpu") else (dtype or "")
+                env_vars = VISIBLE_DEVICES_ENV.get(v, ())
+                out.append({"host": h.get("host"), "hostname": label, "vendor": v, "index": idx, "name": d.get("name"),
+                            "mem_free_mb": free, "mem_used_mb": used, "mem_total_mb": total, "util_pct": util,
+                            "torch_device": torch, "env": {env_vars[0]: str(idx)} if env_vars else {}})
+    keys = {
+        "mem_free": lambda r: -r["mem_free_mb"],
+        "mem_used": lambda r: r["mem_used_mb"],
+        "util": lambda r: r["util_pct"] if r["util_pct"] is not None else 0,
+        "index": lambda r: 0,
+    }
+    out.sort(key=lambda r: (keys[by](r), r["hostname"], str(r["index"])))
+    return out[:max(n, 0)]

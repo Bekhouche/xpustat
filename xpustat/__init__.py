@@ -70,8 +70,17 @@ from .furiosa import FuriosaNPUStat, FuriosaNPUStatCollection
 from ._device import (DeviceMixin, TORCH_DEVICE_TYPE, VISIBLE_DEVICES_ENV, RAY_RESOURCE, K8S_RESOURCE,
                       pick_device, visible_indices, framework_index, torch_device, visible_devices_env)
 from .prometheus import to_prometheus
+from .prometheus import to_prometheus_hosts
+from ._monitor import Monitor, monitor, flatten
+from ._device import pick_remote
+from .alerts import Thresholds, Alert, evaluate as evaluate_alerts, evaluate_local as check
+from .history import History
+from .schema import schema as json_schema, validate as validate_payload
+
 
 __all__ = [
+    "to_prometheus_hosts", "Monitor", "monitor", "flatten", "pick_remote", "Thresholds", "Alert",
+    "evaluate_alerts", "check", "History", "json_schema", "validate_payload",
     "__version__",
     "__version_tuple__",
     # Core API

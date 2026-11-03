@@ -88,7 +88,10 @@ xpustat --doctor             # why is a vendor missing? tools, bindings, env var
 xpustat --hosts http://n1:9400 http://n2:9400   # cluster view over the exporters' /json
 xpustat --ssh n1 n2 -a       # agentless cluster view over ssh
 xpustat --ui                 # browser page at http://127.0.0.1:9400/ (plus /json and /metrics)
-xpustat --ui --ssh n1 n2 --cpu -i 5 --port 8080   # one page for the whole cluster, polled over ssh
+xpustat --ui --ssh n1 n2 --cpu -i 5 --port 8080   # one page for the whole cluster, one streaming ssh session per host
+xpustat --check --max-temp 80  # exit 1 when a device is hot, throttled, faulty, or a host is down
+xpustat --select 2 --ssh n1 n2 # the 2 freest devices across the cluster
+xpustat --json --meta -i 5     # one JSON line per refresh, with hostname and time
 xpustat --record run.ndjson.gz -i 1 -n 60; xpustat --replay run.ndjson.gz -i 0.2
 xpustat --prometheus         # Prometheus text format, once
 xpustat --serve-prometheus 9400   # serve http://0.0.0.0:9400/metrics (fresh query per scrape)
@@ -186,13 +189,36 @@ xpustat --ui --ssh node1 node2 node3 -i 5  # every node on one page, polled over
 xpustat --ui --hosts-file lab.txt          # host list from a file
 ```
 
-One self-contained page, nothing loaded from the network: every `-a` column, health badges, processes with container or job on click, MIG instances, the CPU row, sparklines for the open tab, host and vendor filters, a compact mode, and a summary bar across hosts (free devices, memory, hottest, throttled). Dead hosts keep their last snapshot and are marked. The server polls the hosts itself, so many browser tabs cost one ssh fan-out. Binds to localhost unless `--host 0.0.0.0`.
+One self-contained page, nothing loaded from the network: every `-a` column, health badges, processes with container or job on click, MIG instances, the CPU row, sparklines from the server's `--history`, host, vendor and user filters, CSV export, a compact mode, an alerts bar with desktop notifications, and a summary bar across hosts. Dead hosts keep their last snapshot and are marked. Each ssh host is one streaming session, so many browser tabs and many nodes cost one connection each; `/metrics` then covers the whole cluster with a `host` label and `/free` ranks devices across it. `--alert-url` posts alerts to a webhook; `--history-file` keeps a replayable SQLite log. Binds to localhost unless `--host 0.0.0.0`.
+
+### In a training loop
+
+```python
+with xpustat.monitor(interval=2) as mon:
+    train()
+mon.peak("mem_used_mb")                      # per device, over the run
+
+from xpustat.callbacks import HFTrainerCallback  # also LightningCallback, KerasCallback
+Trainer(..., callbacks=[HFTrainerCallback(sinks=["tensorboard"])])   # or wandb, mlflow, print
+```
 
 ## Acknowledgements
 
 Hichem Telli tested some devices and reported the results.
 
 ## Version history
+
+### Unreleased
+- `xpustat.monitor()` samples the devices on a thread while your code runs (context manager or iterator, peaks and means per device); `xpustat.callbacks` adds `HFTrainerCallback`, `LightningCallback` and `KerasCallback` logging to TensorBoard, W&B, MLflow, print or any callable
+- Cluster page over one streaming ssh session per host (`xpustat --json --meta -i N` on the remote, read line by line), with multiplexed connections and a fallback to a command per refresh for older remotes; `--no-stream`
+- Alerts: `xpustat --check` (exit 1 on any alert; `--max-temp`, `--min-free`, `--no-alert-throttle`, works with `--hosts`/`--ssh`), an alerts bar and desktop notifications on the page, `--alert-url` webhook with `--alert-cooldown`
+- Server-side history: `--history 15m|2h` behind `/history` seeds the sparklines for every tab; `--history-file FILE.sqlite` keeps a replayable log (`--replay FILE.sqlite`)
+- Cluster-wide selection: `xpustat --select N --ssh ...` and `/free`, through `xpustat.pick_remote`; cluster-wide `/metrics` with a `host` label and `xpustat_host_up`, through `xpustat.to_prometheus_hosts`
+- Page: fixed column widths so host tables align, a user filter, CSV export, an `older xpustat` badge, a headless-Chrome test of the page in CI
+- `xpustat --json --meta` wraps the devices in hostname, time and version; `--json -i N` streams one line per refresh; `--ssh` uses them so hosts show their real hostname
+- `xpustat --schema` prints a JSON Schema for the payload; `xpustat.validate_payload`; a test holds every vendor's keys to it
+- Deployment material in `deploy/`: Dockerfile, systemd unit, Kubernetes DaemonSet, Grafana dashboard; the docs are published to GitHub Pages by CI
+- Fixes: the ssh control socket path on macOS was longer than a Unix socket allows; `~/.local/bin` is on the PATH for remote commands
 
 ### 0.6.0
 - Web UI: `xpustat --ui` serves a browser page (plus `/json`, `/metrics` and `/cluster`) for this machine or for many hosts with `--ssh`, `--hosts` or `--hosts-file`; `--port`, `--host`, `--no-local`; the server polls the hosts on its own timer and keeps the last snapshot of hosts that stop answering

@@ -27,6 +27,10 @@ xpustat.prometheus.serve(port=9400, host="0.0.0.0")  # blocks
 
 `serve` accepts a `query` callable for embedding in a larger exporter.
 
+## One scrape for a cluster
+
+`xpustat --ui --ssh node1 node2 ...` (or `--hosts`, `--hosts-file`) exports every host on its `/metrics` with a `host` label on each sample, plus `xpustat_host_up{host}` and `xpustat_host_stale{host}`. The collector polls the hosts on its own timer, so Prometheus scrapes one target and the nodes need only xpustat and ssh access. `deploy/grafana-dashboard.json` uses that `host` label.
+
 ## Scrape configuration
 
 ```yaml

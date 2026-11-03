@@ -5,7 +5,9 @@ xpustat [-h] [-u] [-p] [-c] [-a] [-e] [-t] [-P] [-A] [-i [INTERVAL]] [-n N]
         [-f VENDOR [VENDOR ...]] [--no-header] [--no-color]
         [-F] [-C] [-E] [-H] [-k] [--full-cmd] [--id IDS] [--print-completion SHELL]
         [--cpu] [--json] [--prometheus] [--select N] [--by RANKING] [--min-free MB] [--uuid]
-        [--ui] [--port PORT] [--host ADDR] [--hosts-file FILE] [--no-local]
+        [--ui] [--port PORT] [--host ADDR] [--hosts-file FILE] [--no-local] [--no-stream]
+        [--history DURATION] [--history-file FILE] [--alert-url URL] [--alert-cooldown SECS]
+        [--check] [--max-temp C] [--no-alert-throttle] [--meta] [--schema]
         [--serve-prometheus PORT] [--cache-ttl SECS] [--doctor]
         [--hosts URL ...] [--ssh HOST ...] [--ssh-command CMD] [--timeout SECS]
         [--record FILE] [--replay FILE] [--version]
@@ -76,11 +78,17 @@ On a terminal, watch mode draws on the alternate screen and redraws each frame i
 
 | Flag | Effect |
 |---|---|
-| `--json` | the `to_dict()` structure as JSON, see [Python API](python-api.md#json-output); cannot be combined with `-i` |
+| `--json` | the `to_dict()` structure as JSON, see [Python API](python-api.md#json-output); with `-i`, one compact JSON line per refresh until `-n` or Ctrl+C (streaming, with metadata) |
+| `--meta` | with `--json`: wrap the devices in `hostname`, `query_time` and `xpustat_version` |
+| `--schema` | print the JSON Schema of the payload and exit |
 | `--prometheus` | the Prometheus text format, once |
 | `--ui` | serve the browser page at `http://127.0.0.1:9400/` until interrupted, see [Web UI](web-ui.md); `/json` and `/metrics` too |
 | `--port PORT` | port for `--ui` (default 9400) |
 | `--host ADDR` | bind address: `127.0.0.1` for `--ui`, `0.0.0.0` for `--serve-prometheus` by default |
+| `--no-stream` | with `--ui --ssh`: a command per refresh instead of one streaming session per host |
+| `--history DURATION` | with `--ui`: per-device history kept for the page (default `15m`) |
+| `--history-file FILE` | with `--ui`: append every frame to a SQLite file; `--replay FILE` plays it |
+| `--alert-url URL`, `--alert-cooldown SECS` | with `--ui`: POST new alerts to a webhook |
 | `--serve-prometheus PORT` | serve `/metrics` on `0.0.0.0:PORT` until interrupted, see [Prometheus](prometheus.md) |
 | `--cache-ttl SECS` | with `--ui` or `--serve-prometheus`: reuse a local result up to SECS old between requests |
 | `--print-completion SHELL` | print a completion script for `bash`, `zsh` or `fish`: `eval "$(xpustat --print-completion bash)"` |
@@ -108,22 +116,41 @@ Devices already hidden by the variable are never picked. The command exits 1 whe
 
 `xpustat --doctor` prints one block per backend: the executables looked for and where they were found, what a version probe answered, whether the native binding imports (and why not), the visible-devices variables set, how many devices `new_query()` returned, how long it took, and any error. `--doctor --json` gives the same as data. On Linux it also says whether the RAPL energy counter is readable.
 
+### Health check
+
+```bash
+xpustat --check                       # alerts for this machine; exit 1 when there is any
+xpustat --check --max-temp 80 --min-free 2000 --cpu
+xpustat --check --ssh node1 node2 --json
+```
+
+| Flag | Effect |
+|---|---|
+| `--check` | evaluate the thresholds, print one line per alert (`ok: no alerts` otherwise), exit 1 when any |
+| `--max-temp C` | temperature threshold, default 85; 0 disables |
+| `--min-free MB` | alert when a device has less free memory (shared with `--select`) |
+| `--no-alert-throttle` | do not alert on throttled devices |
+
+Always on: uncorrected ECC errors, an unhealthy device, a host down or stale. The same evaluation runs in the web UI.
+
 ### Several machines
 
 ```bash
 xpustat --hosts http://node1:9400 http://node2:9400      # exporters started with --serve-prometheus
 xpustat --ssh node1 node2 -a                              # runs `xpustat --json` there over ssh
 xpustat --ssh node3 --ssh-command 'cd ~/xpustat && PYTHONPATH=. python3 -m xpustat.cli --json'
+xpustat --select 2 --ssh node1 node2                      # the 2 freest devices across the cluster
 ```
 
 | Flag | Effect |
 |---|---|
 | `--hosts URL ...` | read each exporter's `/json` endpoint |
 | `--ssh HOST ...` | run xpustat over `ssh -o BatchMode=yes` on each host |
-| `--ssh-command CMD` | the command to run instead of `xpustat --json` |
+| `--ssh-command CMD` | the command to run instead of `xpustat --json --meta` (with a fallback to `xpustat --json` for older remotes; `~/.local/bin` is put on the PATH) |
+| `--select N` | with `--hosts`/`--ssh`: one `hostname vendor index free_mb` line per chosen device across reachable hosts, best first; `--json` gives dicts with the `env` assignment; stale hosts and the CPU row are never candidates |
 | `--timeout SECS` | per-host timeout, default 10 |
 
-The table gets a host column; a host that does not answer shows `unreachable: <reason>` and the others still render. `--json` prints one object per host with `host`, `hostname`, `query_time`, `error` and `devices`; `-i` refreshes.
+ssh connections are multiplexed on Linux and macOS (`XPUSTAT_SSH_NO_MULTIPLEX=1` turns it off; `XPUSTAT_SSH_OPTS` adds options). The table gets a host column; a host that does not answer shows `unreachable: <reason>` and the others still render. `--json` prints one object per host with `host`, `hostname`, `query_time`, `error` and `devices`; `-i` refreshes.
 
 Add `--ui` to get the same hosts as a browser page instead of a table; `--hosts-file FILE` reads the host list from a file and `--no-local` leaves this machine out. See [Web UI](web-ui.md).
 
@@ -155,4 +182,4 @@ xpustat --serve-prometheus 9400
 
 ## Exit status
 
-The command exits 0 whether or not devices are found; "no accelerators detected" is a normal result. It exits 1 when `--json` is combined with `-i`, and when `--select` finds no device.
+The command exits 0 whether or not devices are found; "no accelerators detected" is a normal result. It exits 1 when `--select` finds no device, and `--check` exits 1 when there is any alert.

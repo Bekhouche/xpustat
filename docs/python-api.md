@@ -153,3 +153,52 @@ The example is assembled from a query on a host with L4 GPUs; the numbers are il
 | `xpustat.doctor.diagnose`, `format_report` | the diagnostics behind `--doctor` |
 | `to_prometheus`, `xpustat.prometheus.serve` | [Prometheus](prometheus.md) |
 | `__version__` | the version string |
+
+
+## Sampling while your code runs
+
+```python
+import xpustat
+
+with xpustat.monitor(interval=2.0) as mon:      # samples on a thread, never on yours
+    train()
+mon.peak("mem_used_mb")          # {"nvidia/0": 20480, ...} over the run
+mon.mean("util_pct")
+mon.summary()                    # samples, errors, peaks and means per device
+mon.frames[-1].nvidia[0]         # the last collection
+
+for stats in xpustat.monitor(interval=1.0, count=10):   # as an iterator
+    print(stats.nvidia[0].util_pct)
+```
+
+`xpustat.flatten(stats)` turns one collection into a flat `{"xpustat/nvidia/0/mem_used_mb": 20480, ...}` dict, the shape loggers want. `Monitor(query=...)` takes a custom callable for tests.
+
+## Training-framework callbacks
+
+```python
+from xpustat.callbacks import HFTrainerCallback, LightningCallback, KerasCallback
+
+Trainer(..., callbacks=[HFTrainerCallback(sinks=["tensorboard"], interval=5)])
+L.Trainer(callbacks=[LightningCallback(sinks=["wandb"], every_n_batches=50)])
+model.fit(x, y, callbacks=[KerasCallback(sinks=["print"])])
+```
+
+Each callback samples the devices on a timer and writes the flat metrics at the framework's logging points: `on_log` for transformers (plus a `xpustat/summary/...` block at the end), every *n* batches for Lightning (through `trainer.logger` when no sinks are given) and Keras (also into `logs` at epoch end). Sinks: `"tensorboard"` or `"tensorboard:DIR"`, `"wandb"`, `"mlflow"`, `"print"`, a `SummaryWriter`, or any callable `(metrics, step)`. The frameworks are imported only when a callback is constructed, and a failing sink never raises into the training loop. `xpustat.callbacks.MetricLogger` is the piece underneath for any other loop.
+
+## Alerts
+
+```python
+alerts = xpustat.check(xpustat.query_all(), xpustat.Thresholds(max_temp_c=80, min_free_mb=2000))
+for a in alerts:
+    print(a.level, a.host, a.vendor, a.index, a.message)
+```
+
+`xpustat.evaluate_alerts(hosts, thresholds)` takes a `/cluster` host list. `xpustat.alerts.Notifier(url, cooldown=1800).notify(alerts)` POSTs the new ones to a webhook. `xpustat.alerts.format_alerts(alerts)` is the `--check` text.
+
+## Cluster helpers
+
+`xpustat.pick_remote(hosts, n=2, vendor="nvidia", by="mem_free", min_free_mb=0)` ranks every device of every reachable host in a `/cluster` host list (from `xpustat.ui.ClusterCollector.hosts()`, `xpustat.remote.query_ssh` or a `--hosts`/`--ssh --json` output) and returns dicts with `host`, `hostname`, `vendor`, `index`, `name`, memory, `torch_device` and the single-device `env` assignment. `xpustat.to_prometheus_hosts(hosts)` renders the same list as Prometheus text with a `host` label.
+
+## JSON Schema
+
+`xpustat --schema` prints a JSON Schema (draft 2020-12) for the payload: the `devices` map of `--json` or the metadata wrapper of `--json --meta`, one object schema per vendor, with the process object under `$defs`. `xpustat.json_schema()` returns it and `xpustat.validate_payload(payload)` returns a list of problems without any dependency. A test instantiates every vendor class and compares its `to_dict()` keys with the schema, which is how "keys stay stable" is enforced. Backends that cannot attribute memory to processes (Gaudi, Intel, Huawei, Hygon, Cambricon, Moore Threads) have no `processes` key.

@@ -1,0 +1,29 @@
+# systemd unit for the xpustat web UI and exporter.
+#   sudo cp deploy/xpustat.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now xpustat
+# Change ExecStart for the exporter alone (--serve-prometheus 9400) or a
+# cluster page (--ui --hosts-file /etc/xpustat/hosts). The service runs as
+# the xpustat user; for per-process GPU usage on Apple or container names
+# on Linux, run as root or add the user to the docker group.
+[Unit]
+Description=xpustat web UI and Prometheus exporter
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=xpustat
+Group=xpustat
+DynamicUser=yes
+ExecStart=/usr/local/bin/xpustat --ui --host 0.0.0.0 --port 9400 --cpu -i 5 --history 1h
+Restart=on-failure
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+# hardening; loosen if a vendor tool needs more
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

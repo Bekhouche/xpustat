@@ -6,18 +6,28 @@ ui.py — a browser page for xpustat, served by the exporter's HTTP server.
 fetched from the network) that polls ``/cluster`` and draws every device it
 knows about: memory, utilization, temperature, power, fan, clocks, ECC,
 P-state, throttle reasons, health, the processes on each device, MIG
-instances, the CPU row, and per-device sparklines for the open tab.
+instances, the CPU row, and per-device sparklines seeded from the server's
+history.
 
-``/cluster`` returns ``{"interval": s, "hosts": [host, ...]}`` where each host
-is a :class:`xpustat.remote.RemoteHost` dict plus ``stale`` and ``updated``.
-Without remote hosts it holds the local machine only. With ``--hosts``,
-``--ssh`` or ``--hosts-file`` a :class:`ClusterCollector` refreshes the
-remote payloads on its own timer, so every open tab reads one cached
-fan-out instead of starting its own. A host that stops answering keeps its
-last good snapshot and is marked ``stale`` with the error.
+Routes on the one port:
 
-``/json`` and ``/metrics`` stay available on the same port, for scripts and
-Prometheus.
+* ``/``          the page
+* ``/cluster``   ``{"interval", "updated", "cluster", "version", "hosts": [...], "alerts": [...]}``
+                 where each host is a :class:`xpustat.remote.RemoteHost` dict plus
+                 ``stale`` and ``updated``
+* ``/history``   per-device series for the ``--history`` window (``?host=``)
+* ``/alerts``    the active alerts and the thresholds
+* ``/free``      the freest devices across reachable hosts (``?n=2&vendor=nvidia&by=mem_free&min_free=1000``)
+* ``/metrics``   Prometheus text: every host with a ``host`` label when remote hosts are configured,
+                 this machine alone otherwise
+* ``/json``      this machine's device JSON with metadata
+
+A :class:`ClusterCollector` refreshes on its own timer: the local machine
+through ``query_all``, exporters through ``/json``, ssh hosts through one
+streaming ``xpustat --json --meta -i N`` session each (falling back to a
+command per refresh for remotes older than 0.7.0 or when ``--no-stream``).
+Every open tab reads the cached result. A host that stops answering keeps
+its last good snapshot and is marked ``stale`` with the error.
 """
 
 from __future__ import annotations
@@ -27,11 +37,12 @@ import socket
 import sys
 import threading
 import time
+import urllib.parse
 from http.server import ThreadingHTTPServer
 from typing import Any, Callable, Dict, List, Optional
 
-from .prometheus import _Handler
-from .remote import RemoteHost, query_hosts, query_ssh
+from .prometheus import _Handler, to_prometheus_hosts
+from .remote import RemoteHost, StreamingSSH, query_hosts, query_ssh
 
 
 # ---------------------------------------------------------------------------
@@ -62,22 +73,50 @@ def split_hosts(entries: List[str]) -> "tuple[List[str], List[str]]":
     return urls, ssh
 
 
+def _version() -> str:
+    from . import __version__
+    return __version__
+
+
 # ---------------------------------------------------------------------------
 # Cluster collector
 # ---------------------------------------------------------------------------
 
+def local_payload(stats: Any, interval: float) -> dict:
+    """``/cluster`` shape for the local machine only (no collector)."""
+    d = json.loads(stats.to_json(metadata=True))
+    host = {"host": d.get("hostname") or socket.gethostname(), "hostname": d.get("hostname"),
+            "query_time": d.get("query_time"), "xpustat_version": d.get("xpustat_version"),
+            "error": None, "devices": d.get("devices", {}), "stale": False, "updated": time.time()}
+    return {"interval": interval, "updated": host["updated"], "hosts": [host], "cluster": False,
+            "refreshes": 0, "version": _version(), "alerts": []}
+
+
 class ClusterCollector:
     """
-    Fetch the remote payloads on a timer and keep the latest per host.
+    Fetch every host on a timer and keep the latest per host.
 
-    ``fetch`` may be given for tests; it returns a list of :class:`RemoteHost`.
+    Args:
+        urls, ssh: exporter URLs and ssh hosts.
+        command: the ssh command instead of the default (disables streaming).
+        include_cpu: ask remotes for the CPU row too.
+        interval: refresh period in seconds (also the streaming period).
+        timeout: per-host timeout.
+        fetch: test hook returning a list of :class:`RemoteHost` instead of polling.
+        local: a callable returning this machine's ``XPUStatCollection``, or
+            ``True`` to let :func:`serve_ui` wire in its query, or ``None``.
+        stream: keep one streaming ssh session per host (default) instead of a
+            command per refresh.
+        history: a :class:`xpustat.history.History` to record into.
+        thresholds, notifier: alert evaluation and the webhook sender.
     """
 
     def __init__(self, urls: Optional[List[str]] = None, ssh: Optional[List[str]] = None,
                  command: Optional[str] = None, include_cpu: bool = False,
                  interval: float = 5.0, timeout: float = 15.0,
                  fetch: Optional[Callable[[], List[RemoteHost]]] = None,
-                 local: Optional[Callable[[], Any]] = None) -> None:
+                 local: Optional[Callable[[], Any]] = None, stream: bool = True,
+                 history: Any = None, thresholds: Any = None, notifier: Any = None) -> None:
         self.urls = list(urls or [])
         self.ssh = list(ssh or [])
         self.command = command
@@ -85,7 +124,13 @@ class ClusterCollector:
         self.interval = max(0.5, float(interval))
         self.timeout = timeout
         self._fetch = fetch
-        self.local = local  # callable returning an XPUStatCollection for this machine, or None
+        self.local = local
+        self.stream = bool(stream) and command is None
+        self.history = history
+        self.thresholds = thresholds
+        self.notifier = notifier
+        self.alerts: List[Any] = []
+        self._streams: Dict[str, StreamingSSH] = {}
         self._hosts: Dict[str, dict] = {}
         self._order: List[str] = []
         self._lock = threading.Lock()
@@ -93,6 +138,10 @@ class ClusterCollector:
         self._thread: Optional[threading.Thread] = None
         self.updated: float = 0.0
         self.refreshes = 0
+
+    @property
+    def remote(self) -> bool:
+        return bool(self.urls or self.ssh)
 
     @property
     def labels(self) -> List[str]:
@@ -106,14 +155,45 @@ class ClusterCollector:
         return RemoteHost("local", devices=h["devices"], hostname=h["hostname"],
                           query_time=h["query_time"], version=h["xpustat_version"])
 
+    def _ssh_hosts(self) -> List[RemoteHost]:
+        """Streaming sessions where supported, a command per refresh otherwise."""
+        if not self.ssh:
+            return []
+        if not self.stream:
+            return query_ssh(self.ssh, command=self.command, include_cpu=self.include_cpu, timeout=self.timeout)
+        polled: List[str] = []
+        out: Dict[str, RemoteHost] = {}
+        for host in self.ssh:
+            st = self._streams.get(host)
+            if st is None:
+                st = self._streams[host] = StreamingSSH(host, interval=self.interval, include_cpu=self.include_cpu,
+                                                        timeout=self.timeout).start()
+            if st.unsupported:
+                polled.append(host)
+                continue
+            latest = st.latest
+            if latest is None:
+                # first refresh: give the session a moment to print its first frame
+                deadline = time.time() + min(self.timeout, 10.0)
+                while st.latest is None and not st.unsupported and time.time() < deadline:
+                    time.sleep(0.1)
+                latest = st.latest
+                if st.unsupported:
+                    polled.append(host)
+                    continue
+            out[host] = latest if latest is not None else RemoteHost(host, error="waiting for the first frame")
+        if polled:
+            for rh in query_ssh(polled, command=self.command, include_cpu=self.include_cpu, timeout=self.timeout):
+                out[rh.label] = rh
+        return [out[h] for h in self.ssh if h in out]
+
     def fetch(self) -> List[RemoteHost]:
         out: List[RemoteHost] = [self._local_host()] if self.local else []
         if self._fetch is not None:
             return out + self._fetch()
         if self.urls:
             out += query_hosts(self.urls, timeout=self.timeout)
-        if self.ssh:
-            out += query_ssh(self.ssh, command=self.command, include_cpu=self.include_cpu, timeout=self.timeout)
+        out += self._ssh_hosts()
         return out
 
     def refresh(self) -> None:
@@ -131,6 +211,9 @@ class ClusterCollector:
                 if h.ok:
                     entry = h.to_dict()
                     entry.update(stale=False, updated=now)
+                elif h.devices:  # a streaming session reporting its last frame with an error
+                    entry = h.to_dict()
+                    entry.update(stale=True, updated=prev.get("updated", now) if prev else now)
                 elif prev and prev.get("devices"):
                     entry = dict(prev)
                     entry.update(error=h.error, stale=True)
@@ -140,12 +223,39 @@ class ClusterCollector:
                 self._hosts[h.label] = entry
             self.updated = now
             self.refreshes += 1
+            hosts = [self._hosts[k] for k in self._order if k in self._hosts]
+        if self.history is not None:
+            for e in hosts:
+                if not e.get("stale") and not e.get("error"):
+                    try:
+                        self.history.record(e["host"], e.get("devices") or {}, t=now, hostname=e.get("hostname"),
+                                            query_time=e.get("query_time"), version=e.get("xpustat_version"))
+                    except Exception:
+                        pass
+        if self.thresholds is not None:
+            from .alerts import evaluate
+            try:
+                alerts = evaluate(hosts, self.thresholds)
+            except Exception:
+                alerts = []
+            self.alerts = alerts
+            if self.notifier is not None:
+                try:
+                    self.notifier.notify(alerts)
+                except Exception:
+                    pass
 
     def snapshot(self) -> dict:
         with self._lock:
             hosts = [self._hosts[k] for k in self._order if k in self._hosts]
             return {"interval": self.interval, "updated": self.updated, "hosts": hosts,
-                    "cluster": True, "refreshes": self.refreshes, "version": _version()}
+                    "cluster": self.remote, "refreshes": self.refreshes, "version": _version(),
+                    "streaming": sorted(h for h, st in self._streams.items() if not st.unsupported),
+                    "alerts": [a.to_dict() for a in self.alerts]}
+
+    def hosts(self) -> List[dict]:
+        with self._lock:
+            return [self._hosts[k] for k in self._order if k in self._hosts]
 
     def _loop(self) -> None:
         while not self._stop.is_set():
@@ -160,29 +270,21 @@ class ClusterCollector:
 
     def stop(self) -> None:
         self._stop.set()
+        for st in self._streams.values():
+            st.stop()
         if self._thread is not None:
             self._thread.join(timeout=2)
             self._thread = None
+        if self.history is not None:
+            try:
+                self.history.close()
+            except Exception:
+                pass
 
 
 # ---------------------------------------------------------------------------
 # HTTP handler
 # ---------------------------------------------------------------------------
-
-def local_payload(stats: Any, interval: float) -> dict:
-    """``/cluster`` shape for the local machine only."""
-    d = json.loads(stats.to_json(metadata=True))
-    host = {"host": d.get("hostname") or socket.gethostname(), "hostname": d.get("hostname"),
-            "query_time": d.get("query_time"), "xpustat_version": d.get("xpustat_version"),
-            "error": None, "devices": d.get("devices", {}), "stale": False, "updated": time.time()}
-    return {"interval": interval, "updated": host["updated"], "hosts": [host], "cluster": False,
-            "refreshes": 0, "version": _version()}
-
-
-def _version() -> str:
-    from . import __version__
-    return __version__
-
 
 class _UIHandler(_Handler):
     cluster: Optional[ClusterCollector] = None
@@ -190,25 +292,60 @@ class _UIHandler(_Handler):
     page: bytes = b""
 
     def do_GET(self) -> None:  # noqa: N802
-        path = self.path.split("?", 1)[0]
+        path, _, query = self.path.partition("?")
+        params = dict(urllib.parse.parse_qsl(query))
+        col = type(self).cluster
         if path in ("/", "/index.html"):
             self._send(200, "text/html; charset=utf-8", type(self).page)
             return
         if path == "/cluster":
+            self._json(lambda: col.snapshot() if col is not None else local_payload(type(self).query(), type(self).interval))
+            return
+        if path == "/history":
+            def hist():
+                if col is None or col.history is None:
+                    return {"window": 0, "hosts": {}}
+                since = float(params["since"]) if "since" in params else None
+                return col.history.snapshot(host=params.get("host"), since=since)
+            self._json(hist)
+            return
+        if path == "/alerts":
+            def alerts():
+                if col is None:
+                    return {"alerts": [], "thresholds": None}
+                n = col.notifier
+                return {"alerts": [a.to_dict() for a in col.alerts],
+                        "thresholds": col.thresholds.to_dict() if col.thresholds else None,
+                        "webhook": {"url": n.url, "sent": n.sent, "last_error": n.last_error} if n else None}
+            self._json(alerts)
+            return
+        if path == "/free":
+            def free():
+                from ._device import pick_remote
+                hosts = col.hosts() if col is not None else local_payload(type(self).query(), type(self).interval)["hosts"]
+                vendor = params.get("vendor") or None
+                return pick_remote(hosts, n=int(params.get("n", 1)), vendor=vendor.split(",") if vendor else None,
+                                   by=params.get("by", "mem_free"), min_free_mb=int(params.get("min_free", 0)),
+                                   include_cpu=params.get("cpu") in ("1", "true"))
+            self._json(free)
+            return
+        if path == "/metrics" and col is not None and col.remote:
             try:
-                col = type(self).cluster
-                if col is not None:
-                    payload = col.snapshot()
-                else:
-                    payload = local_payload(type(self).query(), type(self).interval)
-                body = json.dumps(payload).encode("utf-8")
-                status = 200
+                body = to_prometheus_hosts(col.hosts()).encode("utf-8")
+                self._send(200, "text/plain; version=0.0.4; charset=utf-8", body)
             except Exception as exc:
-                body = json.dumps({"error": f"{type(exc).__name__}: {exc}"}).encode("utf-8")
-                status = 500
-            self._send(status, "application/json; charset=utf-8", body)
+                self._send(500, "text/plain; charset=utf-8", f"# xpustat error: {exc}\n".encode("utf-8"))
             return
         super().do_GET()
+
+    def _json(self, fn: Callable[[], Any]) -> None:
+        try:
+            body = json.dumps(fn()).encode("utf-8")
+            status = 200
+        except Exception as exc:
+            body = json.dumps({"error": f"{type(exc).__name__}: {exc}"}).encode("utf-8")
+            status = 500
+        self._send(status, "application/json; charset=utf-8", body)
 
     def _send(self, status: int, ctype: str, body: bytes) -> None:
         self.send_response(status)
@@ -230,36 +367,44 @@ def serve_ui(port: int = 9400, host: str = "127.0.0.1", query: Optional[Callable
              max_age: float = 0.0, include_cpu: bool = False,
              cluster: Optional[ClusterCollector] = None, interval: float = 2.0) -> None:
     """
-    Serve the page at ``/``, plus ``/cluster``, ``/json`` and ``/metrics``, forever.
+    Serve the page at ``/`` plus ``/cluster``, ``/history``, ``/alerts``, ``/free``,
+    ``/json`` and ``/metrics``, forever.
 
     Args:
         port, host: bind address; the UI defaults to loopback because the page
             shows process command lines.
         query: callable returning an ``XPUStatCollection`` (default ``query_all``).
-        max_age: reuse a local result up to this many seconds old.
+        max_age: reuse a local result up to this many seconds old (``/json``).
         include_cpu: include the host CPU in the local query.
-        cluster: a started :class:`ClusterCollector` for the multi-host page.
-        interval: the page's poll interval in seconds (local mode).
+        cluster: a :class:`ClusterCollector`; one for the local machine is made
+            when omitted, so history and alerts work in local mode too.
+        interval: refresh period when no collector is given.
     """
     if query is None:
         from .xpu import query_all
         query = lambda: query_all(max_age=max_age if max_age > 0 else None, include_cpu=include_cpu)
-    handler = make_handler(query, cluster, cluster.interval if cluster else interval)
+    if cluster is None:
+        from .history import History
+        from .alerts import Thresholds
+        cluster = ClusterCollector(interval=interval, local=query, history=History(), thresholds=Thresholds())
+    elif cluster.local is True:  # the CLI asks for the local machine; wire the query in
+        cluster.local = query
+    handler = make_handler(query, cluster, cluster.interval)
     server = ThreadingHTTPServer((host, port), handler)
     shown = "localhost" if host in ("0.0.0.0", "::", "") else host
-    sys.stderr.write(f"xpustat: web UI on http://{shown}:{port}/  (/json, /metrics and /cluster on the same port)\n")
-    if cluster is not None:
-        if cluster.local is True:  # the CLI asks for the local machine; wire the query in
-            cluster.local = query
-        sys.stderr.write(f"xpustat: polling {len(cluster.labels)} host(s) every {cluster.interval:g} s\n")
-        cluster.start()
+    sys.stderr.write(f"xpustat: web UI on http://{shown}:{port}/  (/json, /metrics, /cluster, /history, /alerts, /free)\n")
+    if cluster.remote:
+        sys.stderr.write(f"xpustat: polling {len(cluster.labels)} host(s) every {cluster.interval:g} s"
+                         f"{' with streaming ssh sessions' if cluster.stream and cluster.ssh else ''}\n")
+    if cluster.notifier is not None and cluster.notifier.url:
+        sys.stderr.write(f"xpustat: alerts go to {cluster.notifier.url}\n")
+    cluster.start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
-        if cluster is not None:
-            cluster.stop()
+        cluster.stop()
         server.server_close()
 
 
@@ -306,11 +451,18 @@ tr.mig td{color:var(--dim)}tr.mig td:first-child{padding-left:28px}
 .b{display:inline-block;padding:0 6px;border-radius:4px;font-size:11px;font-weight:650;line-height:18px}
 .b.ok{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}.b.warn{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}.b.bad{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}.b.na{background:var(--bar);color:var(--dim)}
 .hot{color:var(--bad);font-weight:650}.warm{color:var(--warn)}
-svg.sp{width:90px;height:22px;vertical-align:middle}
+svg.sp{width:92px;height:22px;vertical-align:middle;margin-right:4px}
 tr.det td{background:color-mix(in srgb,var(--fg) 3%,transparent);white-space:normal;padding:6px 8px 8px 40px}
 .procs{width:auto;font-size:12px}.procs th,.procs td{padding:2px 8px;border:0}.procs td.cmd{max-width:520px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .kv{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;color:var(--dim)}.kv b{color:var(--fg);font-weight:500}
 .compact .cx{display:none}
+.alerts[hidden]{display:none}.alerts{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px;font-size:12px;font-family:var(--mono)}
+.alerts .a{padding:1px 8px;border-radius:4px;background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
+.alerts .a.critical{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
+.alerts .n{color:var(--dim);padding:1px 4px}
+table{table-layout:fixed}col.c-dev{width:120px}col.c-name{width:22%}col.c-mem{width:290px}col.c-n{width:64px}col.c-pw{width:84px}col.c-clk{width:176px}col.c-st{width:60px}col.c-h{width:130px}col.c-sp{width:200px}
+td.name,td.cx{overflow:hidden;text-overflow:ellipsis}td.sp{overflow:visible;text-overflow:clip}
+.old{color:var(--warn)}
 @media (max-width:900px){.cx{display:none}.name{max-width:140px}.bar{width:70px}}
 </style>
 </head>
@@ -321,10 +473,16 @@ tr.det td{background:color-mix(in srgb,var(--fg) 3%,transparent);white-space:nor
   <div class="ctl">
     <select id="fHost" title="Host filter"><option value="">all hosts</option></select>
     <select id="fVendor" title="Vendor filter"><option value="">all vendors</option></select>
+    <select id="fUser" title="Show only devices used by this user"><option value="">all users</option></select>
     <input id="fText" type="search" placeholder="filter: name, user, command, container" size="30">
     <label><input id="compact" type="checkbox"> compact</label>
     <button id="expandAll" title="Expand or collapse every device">expand all</button>
+    <button id="csv" title="Download the rows shown as CSV">csv</button>
+    <button id="notify" title="Browser notifications for new critical alerts">notify</button>
     <button id="pause">pause</button>
+  </div>
+  <div id="alerts" class="alerts" hidden></div>
+  <div class="ctl" hidden>
   </div>
 </header>
 <div class="summary" id="summary"></div>
@@ -333,7 +491,7 @@ tr.det td{background:color-mix(in srgb,var(--fg) 3%,transparent);white-space:nor
 (function(){
 "use strict";
 var VENDORS={nvidia:"NVIDIA",amd:"AMD",gaudi:"GAUDI",intel:"INTEL",huawei:"HUAWEI",hygon:"HYGON",cambricon:"CAMBR.",moorethreads:"MTT",apple:"APPLE",neuron:"NEURON",tpu:"TPU",tenstorrent:"TENST.",jetson:"JETSON",cpu:"CPU",rebellions:"RBLN",furiosa:"FURIOSA"};
-var state={data:null,paused:false,expanded:{},hist:{},interval:2,timer:null,errors:0,expandNew:/[?&]expand\b/.test(location.search)};
+var state={data:null,paused:false,expanded:{},hist:{},interval:2,timer:null,errors:0,expandNew:/[?&]expand\b/.test(location.search),seeded:false,notify:false,seenAlerts:{},rows:[]};
 var $=function(id){return document.getElementById(id)};
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function num(v,d){return (v==null||isNaN(v))?null:Number(v).toFixed(d==null?0:d)}
@@ -349,26 +507,30 @@ if(d.throttled)out.push('<span class="b warn" title="'+esc((d.throttle_reasons||
 if(d.ecc_uncorrected)out.push('<span class="b bad">ECC '+d.ecc_uncorrected+'</span>');
 return out.join(" ")||'<span class="b na">–</span>'}
 function isFree(d){var t=d.mem_total_mb||0,u=d.mem_used_mb||0,util=first(d,"util_pct","ai_core_pct");return t>0&&u<=t*0.05&&(util==null||util<5)&&!(d.processes&&d.processes.length)}
-function pushHist(key,util,mem){var h=state.hist[key]||(state.hist[key]={u:[],m:[]});h.u.push(util==null?null:+util);h.m.push(mem==null?null:+mem);if(h.u.length>120){h.u.shift();h.m.shift()}return h}
+function pushHist(key,util,mem,t){var h=state.hist[key]||(state.hist[key]={u:[],m:[],t:0});if(t&&h.t&&t<=h.t)return h;h.t=t||h.t;h.u.push(util==null?null:+util);h.m.push(mem==null?null:+mem);if(h.u.length>240){h.u.shift();h.m.shift()}return h}
+function seedHistory(){var x=new XMLHttpRequest();x.open("GET","history?t="+Date.now(),true);x.onload=function(){try{var d=JSON.parse(x.responseText);Object.keys(d.hosts||{}).forEach(function(h){Object.keys(d.hosts[h]).forEach(function(k){var se=d.hosts[h][k],key=h+"|"+k.replace(/:/,"|"),n=se.t.length,u=[],m=[];for(var i=Math.max(0,n-240);i<n;i++){u.push(se.util[i]);m.push(se.mem_total[i]>0&&se.mem_used[i]!=null?se.mem_used[i]/se.mem_total[i]*100:null)}state.hist[key]={u:u,m:m,t:n?se.t[n-1]:0}})});state.seeded=true;render()}catch(e){state.seeded=true}};x.onerror=function(){state.seeded=true};x.send()}
+function userOf(d,u){if(!u)return true;return (d.processes||[]).some(function(p){return p.username===u})}
 function matches(d,text){if(!text)return true;text=text.toLowerCase();var hay=[d.name||"",idxOf(d)];(d.processes||[]).forEach(function(p){hay.push(p.username||"",p.command||"",p.cmdline||"",p.container||"",String(p.pid||""))});return hay.join(" ").toLowerCase().indexOf(text)>=0}
 
 function render(){var data=state.data;if(!data)return;var hosts=data.hosts||[];
-var fh=$("fHost").value,fv=$("fVendor").value,ft=$("fText").value.trim();
-var vendorsSeen={},hostsSeen=[];var S={up:0,down:0,stale:0,dev:0,free:0,mu:0,mt:0,hot:null,thr:0,procs:0,fault:0};
+var fh=$("fHost").value,fv=$("fVendor").value,ft=$("fText").value.trim(),fu=$("fUser").value;
+var vendorsSeen={},hostsSeen=[],usersSeen={};state.rows=[];var S={up:0,down:0,stale:0,dev:0,free:0,mu:0,mt:0,hot:null,thr:0,procs:0,fault:0};
 var html="";
 hosts.forEach(function(h){var label=h.hostname||h.host;hostsSeen.push(h.host);
 if(h.error&&!h.stale){S.down++}else{S.up++;if(h.stale)S.stale++}
 if(fh&&h.host!==fh)return;
 var cls="host"+(h.error&&!h.stale?" dead":"")+(h.stale?" stale":"");
-html+='<section class="'+cls+'"><div class="hh"><b>'+esc(label)+'</b>'+(h.host!==label?'<span class="dim">'+esc(h.host)+'</span>':"")+(h.xpustat_version?'<span class="dim">xpustat '+esc(h.xpustat_version)+'</span>':"")+(h.query_time?'<span class="dim">'+esc(h.query_time)+'</span>':"")+(h.stale?'<span class="b warn" title="'+esc(h.error)+'">stale: '+esc(h.error)+'</span>':"")+'</div>';
+html+='<section class="'+cls+'"><div class="hh"><b>'+esc(label)+'</b>'+(h.host!==label?'<span class="dim">'+esc(h.host)+'</span>':"")+(h.xpustat_version?'<span class="dim">xpustat '+esc(h.xpustat_version)+'</span>':"")+(h.query_time?'<span class="dim">'+esc(h.query_time)+'</span>':"")+(h.stale?'<span class="b warn" title="'+esc(h.error)+'">stale: '+esc(h.error)+'</span>':"")+(h.xpustat_version&&data.version&&h.xpustat_version!==data.version?'<span class="b warn old" title="server runs '+esc(data.version)+'">older xpustat</span>':"")+((data.streaming||[]).indexOf(h.host)>=0?'<span class="dim" title="one ssh session, one frame per refresh">streaming</span>':"")+'</div>';
 if(h.error&&!h.stale){html+='<div class="err">unreachable: '+esc(h.error)+'</div></section>';return}
 var rows="";var devs=h.devices||{};
 Object.keys(devs).forEach(function(v){var list=devs[v]||[];if(!list.length)return;vendorsSeen[v]=1;if(fv&&v!==fv)return;
 list.forEach(function(d){var idx=idxOf(d),key=h.host+"|"+v+"|"+idx,color=vcolor(v);
 var used=d.mem_used_mb||0,total=d.mem_total_mb||0,util=first(d,"util_pct","ai_core_pct");
 if(!h.stale){S.dev++;if(v!=="cpu"){S.mu+=used;S.mt+=total}if(isFree(d))S.free++;if(d.throttled)S.thr++;if(d.healthy===false||d.ecc_uncorrected)S.fault++;S.procs+=(d.processes||[]).length;if(d.temp_c!=null&&(S.hot==null||d.temp_c>S.hot.t))S.hot={t:d.temp_c,l:label+" "+(VENDORS[v]||v)+" #"+idx}}
-var hist=h.stale?(state.hist[key]||{u:[],m:[]}):pushHist(key,util,total>0?used/total*100:null);
-if(!matches(d,ft))return;
+(d.processes||[]).forEach(function(p){if(p.username)usersSeen[p.username]=1});
+var hist=h.stale?(state.hist[key]||{u:[],m:[]}):pushHist(key,util,total>0?used/total*100:null,h.updated);
+if(!matches(d,ft)||!userOf(d,fu))return;
+state.rows.push([label,v,idx,d.name||"",used,total,util==null?"":util,d.temp_c==null?"":d.temp_c,d.power_w==null?"":d.power_w,d.healthy==null?"":d.healthy,d.throttled?1:0,(d.processes||[]).length,(d.processes||[]).map(function(p){return p.username||""}).filter(Boolean).join(" ")]);
 if(state.expandNew&&!(key in state.expanded))state.expanded[key]=true;var open=!!state.expanded[key];
 var clk=first(d,"clock_sm_mhz","clock_gfx_mhz","freq_mhz"),clkMax=first(d,"clock_max_sm_mhz","clock_max_gfx_mhz","freq_max_mhz"),cmem=d.clock_mem_mhz;
 var fan=d.fan_pct!=null?d.fan_pct+"%":d.fan_rpm!=null?d.fan_rpm+" rpm":"–";
@@ -386,15 +548,17 @@ rows+='<tr class="dev" data-k="'+esc(key)+'"><td><span class="tag" style="backgr
 +'<td class="cx">'+(pst!=null?esc(pst):'<span class="dim">–</span>')+'</td>'
 +'<td>'+health(d)+'</td>'
 +'<td class="num">'+((d.processes||[]).length||'<span class="dim">0</span>')+'</td>'
-+'<td class="cx">'+spark(hist.u,100,color)+' '+spark(hist.m,100,"var(--dim)")+'</td></tr>';
++'<td class="cx sp">'+spark(hist.u,100,color)+spark(hist.m,100,"var(--dim)")+'</td></tr>';
 (d.mig_instances||[]).forEach(function(m){var mu=m.mem_used_mb||0,mt=m.mem_total_mb||0;rows+='<tr class="mig"><td>MIG '+esc(m.profile||m.mig_index||"")+'</td><td class="name" title="'+esc(m.uuid||"")+'">'+esc(m.uuid||m.name||"")+'</td><td>'+bar(mu,mt,color)+fmtInt(mu)+' / '+fmtInt(mt)+' MB</td><td class="num">'+(m.util_pct==null?"–":num(m.util_pct)+"%")+'</td><td></td><td></td><td class="cx"></td><td class="cx"></td><td class="cx"></td><td></td><td class="num">'+((m.processes||[]).length||"")+'</td><td class="cx"></td></tr>'});
 if(open)rows+='<tr class="det"><td colspan="12">'+detail(d,v)+'</td></tr>'})});
 if(!rows)html+='<div class="none">'+(Object.keys(devs).some(function(k){return (devs[k]||[]).length})?"nothing matches the filter":"no accelerators detected")+'</div>';
-else html+='<table><thead><tr><th>device</th><th>name</th><th>memory</th><th class="num">util</th><th class="num">temp</th><th class="num">power</th><th class="num cx">fan</th><th class="num cx">clocks MHz</th><th class="cx">state</th><th>health</th><th class="num">procs</th><th class="cx">util · mem (tab history)</th></tr></thead><tbody>'+rows+'</tbody></table>';
+else html+='<table><colgroup><col class="c-dev"><col class="c-name"><col class="c-mem"><col class="c-n"><col class="c-n"><col class="c-pw"><col class="c-n cx"><col class="c-clk cx"><col class="c-st cx"><col class="c-h"><col class="c-n"><col class="c-sp cx"></colgroup><thead><tr><th>device</th><th>name</th><th>memory</th><th class="num">util</th><th class="num">temp</th><th class="num">power</th><th class="num cx">fan</th><th class="num cx">clocks MHz</th><th class="cx">state</th><th>health</th><th class="num">procs</th><th class="cx">util · mem (history)</th></tr></thead><tbody>'+rows+'</tbody></table>';
 html+='</section>'});
 $("main").innerHTML=html||'<div class="none">no hosts</div>';
 fillSelect($("fHost"),hostsSeen.map(function(x){return [x,x]}),"all hosts");
 fillSelect($("fVendor"),Object.keys(vendorsSeen).sort().map(function(v){return [v,VENDORS[v]||v]}),"all vendors");
+fillSelect($("fUser"),Object.keys(usersSeen).sort().map(function(u){return [u,u]}),"all users");
+renderAlerts(data.alerts||[]);
 var tiles=[["hosts",S.up+(S.down?' <span class="dim">/ '+S.down+' down</span>':""),S.stale?S.stale+" stale":data.cluster?"cluster view":"this machine"],
 ["devices",S.dev,S.free+" free"],["device memory",S.mt>0?Math.round(S.mu/S.mt*100)+"%":"–",fmtInt(S.mu)+" / "+fmtInt(S.mt)+" MB"],
 ["processes",S.procs,""],["hottest",S.hot?num(S.hot.t)+"°C":"–",S.hot?S.hot.l:""],["throttled",S.thr,S.fault?S.fault+" with faults":""]];
@@ -402,6 +566,12 @@ $("summary").innerHTML=tiles.map(function(t){return '<div class="tile"><div clas
 var when=data.updated?new Date(data.updated*1000).toLocaleTimeString():"";
 $("status").textContent=(state.paused?"paused":"every "+state.interval+" s")+(when?" · updated "+when:"")+(data.cluster?" · "+hosts.length+" host(s)":"")}
 
+function renderAlerts(alerts){var el=$("alerts");if(!alerts.length){el.hidden=true;el.innerHTML="";state.seenAlerts={};return}
+el.hidden=false;var crit=alerts.filter(function(a){return a.level==="critical"}).length;
+el.innerHTML='<span class="n">'+alerts.length+' alert'+(alerts.length>1?"s":"")+(crit?' ('+crit+' critical)':"")+'</span>'+alerts.slice(0,12).map(function(a){return '<span class="a '+esc(a.level)+'" title="'+esc(a.key)+'">'+esc(a.host)+(a.vendor?" "+esc(VENDORS[a.vendor]||a.vendor)+" #"+esc(a.index):"")+": "+esc(a.message)+'</span>'}).join("")+(alerts.length>12?'<span class="n">+'+(alerts.length-12)+' more</span>':"");
+var fresh=alerts.filter(function(a){return a.level==="critical"&&!state.seenAlerts[a.key]});alerts.forEach(function(a){state.seenAlerts[a.key]=1});
+if(fresh.length&&state.notify&&window.Notification&&Notification.permission==="granted"){try{new Notification("xpustat: "+fresh.length+" critical alert"+(fresh.length>1?"s":""),{body:fresh.slice(0,4).map(function(a){return a.host+(a.vendor?" "+a.vendor+" #"+a.index:"")+": "+a.message}).join("\n")})}catch(e){}}}
+function downloadCsv(){var head=["host","vendor","index","name","mem_used_mb","mem_total_mb","util_pct","temp_c","power_w","healthy","throttled","processes","users"];var lines=[head.join(",")].concat(state.rows.map(function(r){return r.map(function(c){c=String(c);return /[",\n]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c}).join(",")}));var blob=new Blob([lines.join("\n")+"\n"],{type:"text/csv"});var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="xpustat-"+new Date().toISOString().replace(/[:.]/g,"-")+".csv";document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},500)}
 function detail(d,v){var out="";var ps=d.processes||[];
 if(v==="cpu"){out+='<div class="kv">'+kv("cores",(d.cores_physical!=null?d.cores_physical+" physical / ":"")+(d.cores_logical!=null?d.cores_logical+" logical":""))+kv("sockets",d.sockets)+kv("layout",d.core_layout)+kv("load",d.load_avg?d.load_avg.map(function(x){return num(x,2)}).join(" "):null)+kv("freq",d.freq_mhz!=null?num(d.freq_mhz)+(d.freq_max_mhz?" / "+num(d.freq_max_mhz):"")+" MHz":null)+kv("swap",d.swap_total_mb?fmtInt(d.swap_used_mb)+" / "+fmtInt(d.swap_total_mb)+" MB":null)+kv("numa",d.numa_nodes)+kv("cgroup cpu",d.cgroup_cpu_limit)+kv("cgroup mem",d.cgroup_mem_limit_mb!=null?fmtInt(d.cgroup_mem_limit_mb)+" MB":null)+'</div>';
 if(d.per_core_pct&&d.per_core_pct.length)out+='<div class="kv" style="margin-top:4px">'+kv("per core",d.per_core_pct.map(function(x){return num(x)}).join(" "))+'</div>'}
@@ -414,16 +584,19 @@ function kv(k,v){return (v==null||v==="")?"":'<span>'+esc(k)+' <b>'+esc(v)+'</b>
 function fillSelect(sel,items,label){var cur=sel.value;var h='<option value="">'+label+'</option>';items.forEach(function(it){h+='<option value="'+esc(it[0])+'"'+(it[0]===cur?" selected":"")+'>'+esc(it[1])+'</option>'});if(sel.innerHTML!==h)sel.innerHTML=h;sel.value=cur}
 
 function poll(){if(state.paused)return;var x=new XMLHttpRequest();x.open("GET","cluster?t="+Date.now(),true);x.timeout=60000;
-x.onload=function(){try{var d=JSON.parse(x.responseText);if(d.error){$("status").textContent="server error: "+d.error;return}state.data=d;state.interval=d.interval||state.interval;state.errors=0;if(d.version){$("ver").textContent=d.version;document.title="xpustat · "+(d.cluster?(d.hosts||[]).length+" hosts":((d.hosts||[])[0]||{}).host||"")}render()}catch(e){$("status").textContent="bad response: "+e}schedule()};
+x.onload=function(){try{var d=JSON.parse(x.responseText);if(d.error){$("status").textContent="server error: "+d.error;return}state.data=d;state.interval=d.interval||state.interval;state.errors=0;if(!state.seeded){schedule();return}if(d.version){$("ver").textContent=d.version;document.title="xpustat · "+(d.cluster?(d.hosts||[]).length+" hosts":((d.hosts||[])[0]||{}).host||"")}render()}catch(e){$("status").textContent="bad response: "+e}schedule()};
 x.onerror=x.ontimeout=function(){state.errors++;$("status").textContent="server unreachable (retry "+state.errors+")";schedule()};x.send()}
 function schedule(){clearTimeout(state.timer);state.timer=setTimeout(poll,Math.max(500,state.interval*1000))}
 $("main").addEventListener("click",function(e){var tr=e.target.closest("tr.dev");if(!tr)return;if(window.getSelection&&String(window.getSelection()))return;var k=tr.getAttribute("data-k");state.expanded[k]=!state.expanded[k];render()});
 $("expandAll").addEventListener("click",function(){var any=Object.keys(state.expanded).some(function(k){return state.expanded[k]});state.expanded={};if(!any)document.querySelectorAll("tr.dev").forEach(function(tr){state.expanded[tr.getAttribute("data-k")]=true});$("expandAll").textContent=any?"expand all":"collapse all";render()});
 $("pause").addEventListener("click",function(){state.paused=!state.paused;$("pause").textContent=state.paused?"resume":"pause";$("pause").classList.toggle("on",state.paused);if(!state.paused)poll();else render()});
-["fHost","fVendor"].forEach(function(id){$(id).addEventListener("change",render)});$("fText").addEventListener("input",render);
+["fHost","fVendor","fUser"].forEach(function(id){$(id).addEventListener("change",render)});
+$("csv").addEventListener("click",downloadCsv);
+$("notify").addEventListener("click",function(){if(!window.Notification){$("notify").textContent="no notifications";return}Notification.requestPermission().then(function(p){state.notify=(p==="granted");$("notify").classList.toggle("on",state.notify);$("notify").textContent=state.notify?"notifying":"notify"})});$("fText").addEventListener("input",render);
 $("compact").addEventListener("change",function(){document.body.classList.toggle("compact",this.checked);try{localStorage.setItem("xpustat.compact",this.checked?"1":"")}catch(e){}});
 try{if(localStorage.getItem("xpustat.compact")){$("compact").checked=true;document.body.classList.add("compact")}}catch(e){}
 document.addEventListener("visibilitychange",function(){if(!document.hidden&&!state.paused)poll()});
+seedHistory();
 poll();
 })();
 </script>
