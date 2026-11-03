@@ -208,7 +208,7 @@ Hichem Telli tested some devices and reported the results.
 
 ## Version history
 
-### Unreleased
+### 0.7.0
 - `xpustat.monitor()` samples the devices on a thread while your code runs (context manager or iterator, peaks and means per device); `xpustat.callbacks` adds `HFTrainerCallback`, `LightningCallback` and `KerasCallback` logging to TensorBoard, W&B, MLflow, print or any callable
 - Cluster page over one streaming ssh session per host (`xpustat --json --meta -i N` on the remote, read line by line), with multiplexed connections and a fallback to a command per refresh for older remotes; `--no-stream`
 - Alerts: `xpustat --check` (exit 1 on any alert; `--max-temp`, `--min-free`, `--no-alert-throttle`, works with `--hosts`/`--ssh`), an alerts bar and desktop notifications on the page, `--alert-url` webhook with `--alert-cooldown`
