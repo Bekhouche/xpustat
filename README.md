@@ -54,7 +54,7 @@ If the test successfully outputs your hardware metrics, please let us know so we
 
 ## Documentation
 
-The full documentation is in [`docs/`](docs/index.md): [installation](docs/installation.md), [command line](docs/cli.md), [Python API](docs/python-api.md), [device selection](docs/device-selection.md), [Prometheus](docs/prometheus.md), [backends](docs/backends.md) and [contributing](docs/contributing.md). `mkdocs serve` renders it as a site.
+The full documentation is published at [salah.bekhouche.com/xpustat](https://salah.bekhouche.com/xpustat/) and kept in [`docs/`](docs/index.md): [installation](docs/installation.md), [command line](docs/cli.md), [Python API](docs/python-api.md), [device selection](docs/device-selection.md), [Prometheus](docs/prometheus.md), [backends](docs/backends.md) and [deployment](docs/deployment.md) and [contributing](docs/contributing.md). `mkdocs serve` renders it locally.
 
 ## Install
 

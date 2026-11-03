@@ -41,6 +41,8 @@ xpustat = "xpustat.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/Bekhouche/xpustat"
+Documentation = "https://salah.bekhouche.com/xpustat/"
+Changelog = "https://github.com/Bekhouche/xpustat/releases"
 
 [tool.setuptools.packages.find]
 where = ["."]

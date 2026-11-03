@@ -1,4 +1,5 @@
 site_name: xpustat
+site_url: https://salah.bekhouche.com/xpustat/
 site_description: A unified accelerator stat tool for NVIDIA, AMD, Intel, Huawei, Hygon, Cambricon, Moore Threads, Apple Silicon, AWS Neuron, Google TPU and Tenstorrent.
 repo_url: https://github.com/Bekhouche/xpustat
 docs_dir: docs
