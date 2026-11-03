@@ -26,6 +26,8 @@ jobs:
       - run: python -m pytest tests -q
         # the Ubuntu runners ship Chrome, so tests/test_ui_browser.py renders the page there; elsewhere it skips
       - name: CLI smoke test on a machine without accelerators
+        # bash on every runner: the Windows default is PowerShell, which has no /dev/null and no test
+        shell: bash
         run: |
           python -m xpustat.cli --version
           python -m xpustat.cli --cpu
