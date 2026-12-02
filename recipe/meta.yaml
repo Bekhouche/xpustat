@@ -1,5 +1,5 @@
 {% set name = "xpustat" %}
-{% set version = "0.7.0" %}
+{% set version = "0.7.1" %}
 
 package:
   name: {{ name|lower }}
@@ -8,7 +8,7 @@ package:
 # on each release: set version above and sha256 below to the new PyPI sdist
 source:
   url: https://pypi.org/packages/source/{{ name[0] }}/{{ name }}/{{ name }}-{{ version }}.tar.gz
-  sha256: 70c864d796da933332509ada2429a9589ea7cc595cf777130dabf802355ea85c
+  sha256: 837794877ba0b4dc12346c4cb44b36a370745456a4cbfd50d5d7be0918b51aa2
 
 build:
   noarch: python

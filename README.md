@@ -206,7 +206,17 @@ Trainer(..., callbacks=[HFTrainerCallback(sinks=["tensorboard"])])   # or wandb,
 
 Hichem Telli tested some devices and reported the results.
 
+Taylor Singletary (Tenstorrent) verified the Tenstorrent backend on Blackhole p300c and fixed `tt-smi` listing its own process under every device ([#1](https://github.com/Bekhouche/xpustat/issues/1), [#2](https://github.com/Bekhouche/xpustat/pull/2)).
+
 ## Version history
+
+### 0.7.1
+- Bug-fix release from a line-by-line review of the whole code base; every fix has a regression test (199 tests)
+- Security: the web UI escapes the ECC count from remote JSON (stored XSS), a loopback UI rejects foreign `Host` headers (DNS rebinding), `ssh` gets `--` before the host, and untrusted names are stripped of control characters in the terminal
+- Per-process CPU was always 0 %; `xpustat.monitor()` stopped after 1000 samples; a silent ssh session showed its host as live, and `xpustat_host_up` was 1 for a stale host
+- Huawei `npu-smi` fallback: no phantom devices from the process table, HBM instead of the empty DDR column on 910B, `NA` power handled; NVIDIA GPUs with `[N/A]` memory (GB10) and R470 drivers; AMD ROCm 6.0–6.3 JSON, native fan rpm, hotspot fallback; no Windows load average; RAPL over every socket
+- Alerts: a failed webhook POST is retried, warning to critical is sent at once, and a cleared alert is re-sent only after five minutes clear; `pick_remote` and `torch_device` fixes for Huawei, Neuron and UUID `CUDA_VISIBLE_DEVICES`
+- Tenstorrent tested on Blackhole p300c, by Taylor Singletary; issue forms and a pull-request template; `ruff` in CI
 
 ### 0.7.0
 - `xpustat.monitor()` samples the devices on a thread while your code runs (context manager or iterator, peaks and means per device); `xpustat.callbacks` adds `HFTrainerCallback`, `LightningCallback` and `KerasCallback` logging to TensorBoard, W&B, MLflow, print or any callable
