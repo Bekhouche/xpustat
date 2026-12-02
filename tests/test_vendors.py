@@ -235,7 +235,6 @@ def test_apple_iokit_and_ioreg_paths_agree():
     import sys
     if sys.platform != "darwin":
         pytest.skip("macOS only")
-    import xpustat.apple as apple_mod
     fast = AppleGPUStatCollection.new_query()
     slow = AppleGPUStatCollection._query_subprocess()
     assert fast.backend == "iokit"
@@ -280,7 +279,7 @@ def test_apple_iokit_entries_used_directly(monkeypatch):
 # AWS Neuron
 # ---------------------------------------------------------------------------
 
-from xpustat.neuron import NeuronDeviceStat, NeuronDeviceStatCollection, _parse_neuron_ls
+from xpustat.neuron import NeuronDeviceStatCollection, _parse_neuron_ls
 
 _NEURON_LS = """[
   {"neuron_device": 0, "bdf": "cc:00.0", "cpu_affinity": "48-95", "numa_node": "1",
@@ -313,7 +312,7 @@ def test_neuron_parse():
 # Google Cloud TPU
 # ---------------------------------------------------------------------------
 
-from xpustat.tpu import TPUChipStat, TPUChipStatCollection, _parse_dashboard, _accelerator_type
+from xpustat.tpu import TPUChipStatCollection, _parse_dashboard, _accelerator_type
 
 _TPU_DASH = """WARNING: something before the json
 {
@@ -350,7 +349,7 @@ def test_tpu_parse():
 # Tenstorrent
 # ---------------------------------------------------------------------------
 
-from xpustat.tenstorrent import TenstorrentDeviceStat, TenstorrentDeviceStatCollection, _parse_snapshot
+from xpustat.tenstorrent import TenstorrentDeviceStatCollection, _parse_snapshot
 
 _TT_SNAP = """{
   "time": "2026-10-24T00:00:00", "host_info": {"OS": "Linux"},
@@ -413,7 +412,7 @@ def test_new_backends_off_host_return_empty(monkeypatch):
 # NVIDIA Jetson
 # ---------------------------------------------------------------------------
 
-from xpustat.jetson import JetsonGPUStat, JetsonGPUStatCollection, _parse_tegrastats
+from xpustat.jetson import JetsonGPUStatCollection, _parse_tegrastats
 
 _TEGRA_ORIN = ("10-24-2026 10:00:00 RAM 2567/7772MB (lfb 1x4MB) SWAP 0/3886MB (cached 0MB) "
                "CPU [1%@729,0%@729,0%@729,0%@729,off,off] EMC_FREQ 0%@2133 GR3D_FREQ 12%@[624,624] "
@@ -649,7 +648,7 @@ GPU 1: NVIDIA H100 80GB HBM3 (UUID: GPU-bbbb)
 # ---------------------------------------------------------------------------
 
 from xpustat.rebellions import RebellionsNPUStat, RebellionsNPUStatCollection, _parse_rbln_stat
-from xpustat.furiosa import FuriosaNPUStat, FuriosaNPUStatCollection, _parse_furiosa
+from xpustat.furiosa import FuriosaNPUStatCollection, _parse_furiosa
 
 _RBLN = """{
   "KMD_version": "3.0.0",

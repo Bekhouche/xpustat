@@ -34,7 +34,7 @@ import re
 import subprocess
 import sys
 import time
-from typing import Dict, List, Optional, Tuple
+from typing import List, Optional, Tuple
 
 from ._device import DeviceMixin
 from ._process import ProcessInfo

@@ -6,7 +6,7 @@ from xpustat.nvidia import NvidiaGPUStat, NvidiaGPUStatCollection
 from xpustat.amd import AMDGPUStat, AMDGPUStatCollection
 from xpustat.huawei import HuaweiNPUStat, HuaweiNPUStatCollection
 from xpustat.apple import AppleGPUStat, AppleGPUStatCollection
-from xpustat.tenstorrent import TenstorrentDeviceStat, TenstorrentDeviceStatCollection
+from xpustat.tenstorrent import TenstorrentDeviceStat
 
 
 def _nv(i, used, total=24000, util=None, uuid=None):
@@ -161,7 +161,7 @@ def test_pick_device_rejects_unknown_ranking():
 # ---------------------------------------------------------------------------
 
 from xpustat import visible_devices_env, RAY_RESOURCE, K8S_RESOURCE
-from xpustat.neuron import NeuronDeviceStat, NeuronDeviceStatCollection
+from xpustat.neuron import NeuronDeviceStat
 from xpustat.tpu import TPUChipStat
 
 

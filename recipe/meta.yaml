@@ -5,8 +5,10 @@ package:
   name: {{ name|lower }}
   version: {{ version }}
 
+# on each release: set version above and sha256 below to the new PyPI sdist
 source:
-  path: ..
+  url: https://pypi.org/packages/source/{{ name[0] }}/{{ name }}/{{ name }}-{{ version }}.tar.gz
+  sha256: 70c864d796da933332509ada2429a9589ea7cc595cf777130dabf802355ea85c
 
 build:
   noarch: python
@@ -32,7 +34,7 @@ test:
 
 about:
   home: https://github.com/Bekhouche/xpustat
-  summary: 'A unified stat tool for NVIDIA, AMD, Intel, Huawei, Hygon, Cambricon, Moore Threads, Apple Silicon, AWS Neuron, Google TPU and Tenstorrent accelerators'
+  summary: 'A unified stat tool for NVIDIA, AMD, Intel, Huawei, Hygon, Cambricon, Moore Threads, Apple Silicon, AWS Neuron, Google TPU, Tenstorrent, NVIDIA Jetson, Rebellions and FuriosaAI accelerators'
   license: MIT
   license_family: MIT
   license_file: LICENSE

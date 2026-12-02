@@ -128,10 +128,12 @@ xpustat --check --ssh node1 node2 --json
 |---|---|
 | `--check` | evaluate the thresholds, print one line per alert (`ok: no alerts` otherwise), exit 1 when any |
 | `--max-temp C` | temperature threshold, default 85; 0 disables |
-| `--min-free MB` | alert when a device has less free memory (shared with `--select`) |
+| `--min-free MB` | alert when an accelerator has less free memory (shared with `--select`); off by default |
 | `--no-alert-throttle` | do not alert on throttled devices |
 
 Always on: uncorrected ECC errors, an unhealthy device, a host down or stale. The same evaluation runs in the web UI.
+
+Memory is never checked unless `--min-free` is given, and host RAM is never checked, even with `--cpu`: `--check` with `--cpu` can report `ok` on a machine whose RAM is nearly full. This keeps `--check` usable as a liveness probe (see [Deployment](deployment.md)), where a busy host must not restart the exporter.
 
 ### Several machines
 

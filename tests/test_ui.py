@@ -1,7 +1,6 @@
 """Tests for the web UI: routes, cluster collector, host lists, CLI wiring."""
 import json
 import os
-import socket
 import sys
 import tempfile
 import threading

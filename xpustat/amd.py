@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import List, Optional
 
 from ._device import DeviceMixin
-from ._process import ProcessInfo, enrich_process, enrich_full
+from ._process import ProcessInfo, enrich_full
 
 # ---------------------------------------------------------------------------
 # Optional fast-path: amdsmi (Python bindings shipped with ROCm)

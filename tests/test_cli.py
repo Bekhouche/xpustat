@@ -1,8 +1,7 @@
 import sys
 import pytest
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 from xpustat import cli
-import argparse
 
 @patch("xpustat.cli._render")
 def test_print_xpustat_snapshot(mock_render):
@@ -146,7 +145,6 @@ def test_new_columns_and_process_repr():
 
 
 def test_completion_scripts_and_id_filter(monkeypatch, capsys):
-    import argparse
     for shell in ("bash", "zsh", "fish"):
         monkeypatch.setattr(sys, "argv", ["xpustat", "--print-completion", shell])
         cli.main()
