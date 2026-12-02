@@ -130,11 +130,13 @@ The in-process read takes about 2 ms against 25 ms for `ioreg`; a loop of 5,000 
 | | |
 |---|---|
 | Key | `tpu` |
-| Status | untested; written from the `serialize_dashboard_to_json` output of the `tpu-info` source |
-| Command | `tpu-info --format json dashboard` and `tpu-info --version`, run concurrently |
-| Fields | `device_id`, `device_path`, memory from `memory_used_bytes` and `memory_total_bytes`, `util_pct` from `duty_cycle_pct`, `hbm_bw_util_pct`, one process per chip |
+| Status | tested on TPU v5e (Colab, `tpu-info` 0.14.2, libtpu 0.0.50) |
+| Source | the `tpu_info` Python package when it imports, otherwise the tables printed by `tpu-info` |
+| Fields | `device_id`, `device_path`, `mem_used_mb` / `mem_total_mb` (HBM), `util_pct` (duty cycle), `runtime_metrics`, one process per chip |
 
-The name is `TPU <type>` using the `accelerator type` line of `tpu-info --version`, or `Cloud TPU` when that line is absent. `tpu-info` needs a running TPU workload to read metrics from `libtpu`; without one, memory and duty cycle read 0.
+`tpu_info` is the library behind the `tpu-info` command (`pip install tpu-info`). Through it the backend reads the chip type and count (`device.get_local_chips`), the device file (`device.chip_path`), the PID holding each chip (`device.get_chip_owners`) and per-device HBM bytes and duty cycle (`metrics.get_chip_usage`); devices of a chip with several (v2, v3) are summed. When the package does not import, it runs `tpu-info` and parses its `TPU Chips` and `TPU Runtime Utilization` tables. Earlier `tpu-info` releases printed different output; the old `--format json dashboard` call does not exist in 0.14.
+
+The usage numbers come from libtpu inside the process that runs on the TPU, so they exist only while a framework (JAX, PyTorch/XLA) holds the chip. Without one the chip is still listed, with `runtime_metrics: false`, `util_pct: null` and no memory in use; through `tpu_info` the HBM size still comes from the chip type. The process that owns the chip cannot look up its own PID through `tpu_info`, so a monitor inside the training process lists no process. The name is `TPU <type>` (`TPU v5e`), or `Cloud TPU` when the type is unknown.
 
 ## CPU
 

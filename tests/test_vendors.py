@@ -312,37 +312,76 @@ def test_neuron_parse():
 # Google Cloud TPU
 # ---------------------------------------------------------------------------
 
-from xpustat.tpu import TPUChipStatCollection, _parse_dashboard, _accelerator_type
+from xpustat.tpu import TPUChipStatCollection, _parse_tables, _accelerator_type
 
-_TPU_DASH = """WARNING: something before the json
-{
-  "timestamp": "2026-10-24T00:00:00+00:00", "tpu_info_version": "0.5.1", "libtpu_version": "0.0.18",
-  "topology": "2x4",
-  "devices": [
-    {"device_id": 0, "device_path": "/dev/vfio/0", "memory_used_bytes": 18538430464,
-     "memory_total_bytes": 33554432000, "duty_cycle_pct": 99.6, "hbm_bandwidth_util_pct": 12.5,
-     "process": {"pid": 4194303, "name": "python3"}},
-    {"device_id": 1, "device_path": "/dev/vfio/1", "memory_used_bytes": 0,
-     "memory_total_bytes": 33554432000, "duty_cycle_pct": 0.0, "hbm_bandwidth_util_pct": 0.0, "process": null}
-  ]
-}"""
+# tpu-info 0.14.2, libtpu 0.0.50, TPU v5e on Colab, a JAX matmul loop running (2026-12-03);
+# tables verbatim, warning-box borders shortened
+_TPU_LOAD = """Libtpu version: 0.0.50
+Accelerator type: v5e
+
+TPU Chips
+
+| Chip        | Type         | Devices | PID |
+|-------------|--------------|---------|-----|
+| /dev/vfio/0 | TPU v5e chip | 1       | 600 |
+
+TPU Runtime Utilization
+
+| Chip | HBM Usage (GiB)      | Duty cycle |
+|------|----------------------|------------|
+| 0    | 0.25 GiB / 15.75 GiB | 97.35%     |
+
+TensorCore Utilization
+
+| Core ID | TensorCore Utilization |
+|---------|------------------------|
+| 0       | N/A                    |
+
+╭─── Buffer Transfer Latency Status ───╮
+│ WARNING: Buffer Transfer Latency metrics unavailable. Did you start a        │
+│ MULTI_SLICE workload with `TPU_RUNTIME_METRICS_PORTS=8431,8432,8433,8434`?   │
+╰───╯
+"""
+
+# same chip, no framework on it
+_TPU_IDLE = """Libtpu version: 0.0.50
+Accelerator type: v5e
+
+TPU Chips
+
+| Chip        | Type         | Devices | PID |
+|-------------|--------------|---------|-----|
+| /dev/vfio/0 | TPU v5e chip | 1       | N/A |
+
+╭─── Runtime Utilization Status ───╮
+│ WARNING: Libtpu metrics unavailable. Is there a framework using the TPU? See │
+╰───╯
+"""
 
 
-def test_tpu_parse():
-    assert _accelerator_type("- tpu-info version: 0.5.1\n- libtpu version: 0.0.18\n- accelerator type: v6e\n") == "v6e"
+def test_tpu_parse_tables_under_load():
+    assert _accelerator_type("- tpu-info version: 0.14.2\n- libtpu version: 0.0.50\n- accelerator type: v5e\n") == "v5e"
     assert _accelerator_type(None) is None
-    chips = _parse_dashboard(_TPU_DASH, "v6e")
-    assert len(chips) == 2
+    chips = _parse_tables(_TPU_LOAD)
+    assert len(chips) == 1
     c = chips[0]
-    assert c.vendor == "tpu" and c.device_id == 0 and c.name == "TPU v6e"
-    assert c.mem_used_mb == 17679 and c.mem_total_mb == 32000 and c.mem_free_mb == 14321
-    assert c.util_pct == 100 and c.hbm_bw_util_pct == 12.5 and c.device_path == "/dev/vfio/0"
-    assert len(c.processes) == 1 and c.processes[0].pid == 4194303
-    assert chips[1].processes == [] and chips[1].util_pct == 0
+    assert c.vendor == "tpu" and c.device_id == 0 and c.name == "TPU v5e" and c.device_path == "/dev/vfio/0"
+    assert c.mem_used_mb == 256 and c.mem_total_mb == 16128 and c.util_pct == 97 and c.runtime_metrics is True
+    assert [p.pid for p in c.processes] == [600]
     assert c.torch_device == "xla:0"
-    assert _parse_dashboard(_TPU_DASH)[0].name == "Cloud TPU"
-    assert _parse_dashboard("no json here") == [] and _parse_dashboard("[1,2]") == []
-    assert TPUChipStatCollection(chips)[1].device_id == 1
+    assert TPUChipStatCollection(chips, backend="tpu-info")[0].device_id == 0
+
+
+def test_tpu_parse_tables_idle_is_unknown_not_zero():
+    c = _parse_tables(_TPU_IDLE)[0]
+    assert c.name == "TPU v5e" and c.util_pct is None and c.runtime_metrics is False
+    assert c.mem_used_mb == 0 and c.processes == []
+
+
+def test_tpu_parse_tables_rejects_other_output():
+    assert _parse_tables("") == [] and _parse_tables("usage: tpu-info [-h]") == []
+    # no Accelerator type line: the name comes from the Type column
+    assert _parse_tables(_TPU_LOAD.split("\n", 2)[2])[0].name == "TPU v5e"
 
 
 # ---------------------------------------------------------------------------
