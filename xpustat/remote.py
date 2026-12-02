@@ -17,6 +17,7 @@ local table with a host column.
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import shlex
@@ -80,6 +81,8 @@ def _fetch(url: str, timeout: float) -> RemoteHost:
         return RemoteHost(url, error=f"HTTP {exc.code}")
     except (urllib.error.URLError, OSError, ValueError) as exc:
         return RemoteHost(url, error=str(getattr(exc, "reason", exc))[:120])
+    except http.client.HTTPException as exc:  # BadStatusLine, IncompleteRead, ...
+        return RemoteHost(url, error=f"{type(exc).__name__}: {exc}"[:120])
 
 
 def query_hosts(urls: List[str], timeout: float = 5.0, workers: int = 16) -> List[RemoteHost]:
@@ -110,18 +113,21 @@ def ssh_argv(host: str, command: str, timeout: float, multiplex: bool = True) ->
     """
     ``ssh`` arguments: batch mode, a connect timeout and, on POSIX, connection
     multiplexing so repeated polls of one host reuse one TCP and key exchange
-    (``ControlMaster=auto``, persisted 60 s). ``XPUSTAT_SSH_OPTS`` adds options,
-    ``XPUSTAT_SSH_NO_MULTIPLEX=1`` turns multiplexing off.
+    (``ControlMaster=auto``, persisted 60 s). Keepalives make a silently dead
+    connection exit instead of hanging. ``XPUSTAT_SSH_OPTS`` adds options,
+    ``XPUSTAT_SSH_NO_MULTIPLEX=1`` turns multiplexing off. ``--`` ends the
+    options so a host can never be parsed as one.
     """
-    argv = ["ssh", "-o", "BatchMode=yes", "-o", f"ConnectTimeout={int(max(timeout, 1))}"]
+    argv = ["ssh", "-o", "BatchMode=yes", "-o", f"ConnectTimeout={int(max(timeout, 1))}",
+            "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3"]
     sock = _control_socket_dir()
     if multiplex and sock and not os.environ.get("XPUSTAT_SSH_NO_MULTIPLEX"):
         argv += ["-o", "ControlMaster=auto", "-o", "ControlPersist=60",
                  "-o", f"ControlPath={os.path.join(sock, 'xpustat-ssh-%C')}"]
     extra = os.environ.get("XPUSTAT_SSH_OPTS")
     if extra:
-        argv += shlex.split(extra)
-    return argv + [host, command]
+        argv += shlex.split(extra, posix=os.name != "nt")
+    return argv + ["--", host, command]
 
 
 def _control_socket_dir() -> Optional[str]:
