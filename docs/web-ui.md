@@ -12,7 +12,7 @@ xpustat --ui --host 0.0.0.0                # reachable from other machines
 
 The same server also answers `/json` (this machine's device JSON with metadata), `/metrics` (Prometheus text), `/cluster` (what the page reads), `/history` (the per-device series behind the sparklines), `/alerts` (the active alerts) and `/free` (the freest devices), so one process serves the browser, scripts and Prometheus.
 
-The UI binds to `127.0.0.1` by default because the page shows process owners and command lines. Use `--host 0.0.0.0` to expose it, or reach a remote machine's page through an ssh tunnel:
+The UI binds to `127.0.0.1` by default because the page shows process owners and command lines. On a loopback address the server answers only requests whose `Host` header names this machine (`localhost`, `127.0.0.1`, `[::1]`), so a web page cannot read it through DNS rebinding. Use `--host 0.0.0.0` (or `--host ::` for IPv6) to expose it, or reach a remote machine's page through an ssh tunnel:
 
 ```bash
 ssh -L 9400:127.0.0.1:9400 node1 'xpustat --ui --cpu'
@@ -33,7 +33,7 @@ xpustat --ui --ssh node1 node2 --no-local                # leave this machine ou
 
 ### One ssh session per host
 
-For each ssh host the server keeps one session running `xpustat --json --meta -i N` on the remote and reads one JSON line per refresh, so forty nodes cost forty connections once, not forty connections every five seconds. The block header shows `streaming` when that is the mode. A remote older than 0.7.0 does not know `--meta`; the server notices and polls it with a command per refresh instead, and `--no-stream` forces that for every host. `--ssh-command` always polls, since a custom command cannot be assumed to stream. Connections are multiplexed (`ControlMaster`) on Linux and macOS; `XPUSTAT_SSH_OPTS` adds ssh options and `XPUSTAT_SSH_NO_MULTIPLEX=1` turns multiplexing off. The default command puts `~/.local/bin` on the PATH, so an xpustat installed with `uv tool` or `pipx` is found by a non-interactive shell.
+For each ssh host the server keeps one session running `xpustat --json --meta -i N` on the remote and reads one JSON line per refresh, so forty nodes cost forty connections once, not forty connections every five seconds. The block header shows `streaming` when that is the mode. A remote older than 0.7.0 does not know `--meta`; the server notices and polls it with a command per refresh instead, and `--no-stream` forces that for every host. `--ssh-command` always polls, since a custom command cannot be assumed to stream. A session that stays silent for three refreshes (or `--timeout`, whichever is longer) is shown stale and raises the host alert; ssh keepalives (`ServerAliveInterval=15`) end a connection whose peer is gone, and the session restarts. Connections are multiplexed (`ControlMaster`) on Linux and macOS; `XPUSTAT_SSH_OPTS` adds ssh options and `XPUSTAT_SSH_NO_MULTIPLEX=1` turns multiplexing off. The default command puts `~/.local/bin` on the PATH, so an xpustat installed with `uv tool` or `pipx` is found by a non-interactive shell.
 
 Every open browser tab reads the server's cached answer. A host that stops answering keeps its last good snapshot on the page, marked stale with the error; a host that never answered is shown as unreachable; a host running an older xpustat than the server gets an `older xpustat` badge. The other hosts are unaffected.
 

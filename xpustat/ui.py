@@ -32,6 +32,7 @@ its last good snapshot and is marked ``stale`` with the error.
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import socket
 import sys
@@ -164,23 +165,26 @@ class ClusterCollector:
         polled: List[str] = []
         out: Dict[str, RemoteHost] = {}
         for host in self.ssh:
-            st = self._streams.get(host)
-            if st is None:
-                st = self._streams[host] = StreamingSSH(host, interval=self.interval, include_cpu=self.include_cpu,
-                                                        timeout=self.timeout).start()
+            if host not in self._streams:
+                self._streams[host] = StreamingSSH(host, interval=self.interval, include_cpu=self.include_cpu,
+                                                   timeout=self.timeout).start()
+        # first refresh: give the new sessions a moment, together, to print their first frame
+        deadline = time.time() + min(self.timeout, 10.0)
+        while time.time() < deadline and any(self._streams[h].latest is None and not self._streams[h].unsupported
+                                             for h in self.ssh):
+            time.sleep(0.1)
+        stale_after = max(3 * self.interval, self.timeout)
+        for host in self.ssh:
+            st = self._streams[host]
             if st.unsupported:
                 polled.append(host)
                 continue
-            latest = st.latest
-            if latest is None:
-                # first refresh: give the session a moment to print its first frame
-                deadline = time.time() + min(self.timeout, 10.0)
-                while st.latest is None and not st.unsupported and time.time() < deadline:
-                    time.sleep(0.1)
-                latest = st.latest
-                if st.unsupported:
-                    polled.append(host)
-                    continue
+            updated, latest = st.updated, st.latest
+            age = time.time() - updated
+            if latest is not None and latest.ok and age > stale_after:
+                # the session is alive but silent: keep its last frame, marked stale
+                latest = RemoteHost(host, devices=latest.devices, hostname=latest.hostname, query_time=latest.query_time,
+                                    version=latest.version, error=f"no frame for {age:.0f} s")
             out[host] = latest if latest is not None else RemoteHost(host, error="waiting for the first frame")
         if polled:
             for rh in query_ssh(polled, command=self.command, include_cpu=self.include_cpu, timeout=self.timeout):
@@ -250,7 +254,7 @@ class ClusterCollector:
             hosts = [self._hosts[k] for k in self._order if k in self._hosts]
             return {"interval": self.interval, "updated": self.updated, "hosts": hosts,
                     "cluster": self.remote, "refreshes": self.refreshes, "version": _version(),
-                    "streaming": sorted(h for h, st in self._streams.items() if not st.unsupported),
+                    "streaming": sorted(h for h, st in list(self._streams.items()) if not st.unsupported),
                     "alerts": [a.to_dict() for a in self.alerts]}
 
     def hosts(self) -> List[dict]:
@@ -270,7 +274,7 @@ class ClusterCollector:
 
     def stop(self) -> None:
         self._stop.set()
-        for st in self._streams.values():
+        for st in list(self._streams.values()):
             st.stop()
         if self._thread is not None:
             self._thread.join(timeout=2)
@@ -291,7 +295,32 @@ class _UIHandler(_Handler):
     interval: float = 2.0
     page: bytes = b""
 
+    def _host_ok(self) -> bool:
+        """DNS rebinding guard: on a loopback bind, answer only when Host names this machine."""
+        bind = str(self.server.server_address[0]).lower()
+        try:
+            if not ipaddress.ip_address(bind.split("%")[0]).is_loopback:
+                return True
+        except ValueError:
+            return True
+        h = (self.headers.get("Host") or "").strip().lower()
+        if not h:
+            return True
+        if h.startswith("["):
+            h = h[1:].split("]", 1)[0]
+        elif h.count(":") == 1:
+            h = h.split(":", 1)[0]
+        if h in ("localhost", bind):
+            return True
+        try:
+            return ipaddress.ip_address(h).is_loopback
+        except ValueError:
+            return False
+
     def do_GET(self) -> None:  # noqa: N802
+        if not self._host_ok():
+            self._send(403, "text/plain; charset=utf-8", b"xpustat: unexpected Host header\n")
+            return
         path, _, query = self.path.partition("?")
         params = dict(urllib.parse.parse_qsl(query))
         col = type(self).cluster
@@ -356,6 +385,10 @@ class _UIHandler(_Handler):
         self.wfile.write(body)
 
 
+class _ServerV6(ThreadingHTTPServer):
+    address_family = socket.AF_INET6
+
+
 def make_handler(query: Callable[[], Any], cluster: Optional[ClusterCollector] = None,
                  interval: float = 2.0) -> type:
     return type("XPUStatUIHandler", (_UIHandler,),
@@ -390,8 +423,9 @@ def serve_ui(port: int = 9400, host: str = "127.0.0.1", query: Optional[Callable
     elif cluster.local is True:  # the CLI asks for the local machine; wire the query in
         cluster.local = query
     handler = make_handler(query, cluster, cluster.interval)
-    server = ThreadingHTTPServer((host, port), handler)
-    shown = "localhost" if host in ("0.0.0.0", "::", "") else host
+    host = host.strip("[]")
+    server = (_ServerV6 if ":" in host else ThreadingHTTPServer)((host, port), handler)
+    shown = "localhost" if host in ("0.0.0.0", "::", "") else f"[{host}]" if ":" in host else host
     sys.stderr.write(f"xpustat: web UI on http://{shown}:{port}/  (/json, /metrics, /cluster, /history, /alerts, /free)\n")
     if cluster.remote:
         sys.stderr.write(f"xpustat: polling {len(cluster.labels)} host(s) every {cluster.interval:g} s"
@@ -504,7 +538,7 @@ function spark(arr,max,color){if(!arr||arr.length<2)return '<svg class="sp"></sv
 function tempCls(t){return t==null?"":t>=85?"hot":t>=70?"warm":""}
 function health(d){var out=[];if(d.healthy===false)out.push('<span class="b bad" title="'+esc((d.throttle_reasons||[]).join(", "))+'">fault</span>');else if(d.healthy===true)out.push('<span class="b ok">ok</span>');else if(d.health!=null)out.push('<span class="b '+(String(d.health).toUpperCase()==="OK"?"ok":"warn")+'">'+esc(d.health)+'</span>');
 if(d.throttled)out.push('<span class="b warn" title="'+esc((d.throttle_reasons||[]).join(", "))+'">throttled</span>');
-if(d.ecc_uncorrected)out.push('<span class="b bad">ECC '+d.ecc_uncorrected+'</span>');
+if(d.ecc_uncorrected)out.push('<span class="b bad">ECC '+esc(d.ecc_uncorrected)+'</span>');
 return out.join(" ")||'<span class="b na">–</span>'}
 function isFree(d){var t=d.mem_total_mb||0,u=d.mem_used_mb||0,util=first(d,"util_pct","ai_core_pct");return t>0&&u<=t*0.05&&(util==null||util<5)&&!(d.processes&&d.processes.length)}
 function pushHist(key,util,mem,t){var h=state.hist[key]||(state.hist[key]={u:[],m:[],t:0});if(t&&h.t&&t<=h.t)return h;h.t=t||h.t;h.u.push(util==null?null:+util);h.m.push(mem==null?null:+mem);if(h.u.length>240){h.u.shift();h.m.shift()}return h}
@@ -526,7 +560,7 @@ var rows="";var devs=h.devices||{};
 Object.keys(devs).forEach(function(v){var list=devs[v]||[];if(!list.length)return;vendorsSeen[v]=1;if(fv&&v!==fv)return;
 list.forEach(function(d){var idx=idxOf(d),key=h.host+"|"+v+"|"+idx,color=vcolor(v);
 var used=d.mem_used_mb||0,total=d.mem_total_mb||0,util=first(d,"util_pct","ai_core_pct");
-if(!h.stale){S.dev++;if(v!=="cpu"){S.mu+=used;S.mt+=total}if(isFree(d))S.free++;if(d.throttled)S.thr++;if(d.healthy===false||d.ecc_uncorrected)S.fault++;S.procs+=(d.processes||[]).length;if(d.temp_c!=null&&(S.hot==null||d.temp_c>S.hot.t))S.hot={t:d.temp_c,l:label+" "+(VENDORS[v]||v)+" #"+idx}}
+if(!h.stale){S.dev++;if(v!=="cpu"){S.mu+=used;S.mt+=total}if(isFree(d))S.free++;if(d.throttled)S.thr++;if(d.healthy===false||d.ecc_uncorrected)S.fault++;S.procs+=+(d.processes||[]).length||0;if(d.temp_c!=null&&(S.hot==null||d.temp_c>S.hot.t))S.hot={t:d.temp_c,l:label+" "+(VENDORS[v]||v)+" #"+idx}}
 (d.processes||[]).forEach(function(p){if(p.username)usersSeen[p.username]=1});
 var hist=h.stale?(state.hist[key]||{u:[],m:[]}):pushHist(key,util,total>0?used/total*100:null,h.updated);
 if(!matches(d,ft)||!userOf(d,fu))return;
@@ -547,9 +581,9 @@ rows+='<tr class="dev" data-k="'+esc(key)+'"><td><span class="tag" style="backgr
 +'<td class="num cx">'+(clk!=null?num(clk)+(clkMax?'<span class="dim">/'+num(clkMax)+'</span>':"")+(cmem!=null?' <span class="dim">mem '+num(cmem)+'</span>':""):'<span class="dim">–</span>')+'</td>'
 +'<td class="cx">'+(pst!=null?esc(pst):'<span class="dim">–</span>')+'</td>'
 +'<td>'+health(d)+'</td>'
-+'<td class="num">'+((d.processes||[]).length||'<span class="dim">0</span>')+'</td>'
++'<td class="num">'+(esc((d.processes||[]).length||"")||'<span class="dim">0</span>')+'</td>'
 +'<td class="cx sp">'+spark(hist.u,100,color)+spark(hist.m,100,"var(--dim)")+'</td></tr>';
-(d.mig_instances||[]).forEach(function(m){var mu=m.mem_used_mb||0,mt=m.mem_total_mb||0;rows+='<tr class="mig"><td>MIG '+esc(m.profile||m.mig_index||"")+'</td><td class="name" title="'+esc(m.uuid||"")+'">'+esc(m.uuid||m.name||"")+'</td><td>'+bar(mu,mt,color)+fmtInt(mu)+' / '+fmtInt(mt)+' MB</td><td class="num">'+(m.util_pct==null?"–":num(m.util_pct)+"%")+'</td><td></td><td></td><td class="cx"></td><td class="cx"></td><td class="cx"></td><td></td><td class="num">'+((m.processes||[]).length||"")+'</td><td class="cx"></td></tr>'});
+(d.mig_instances||[]).forEach(function(m){var mu=m.mem_used_mb||0,mt=m.mem_total_mb||0;rows+='<tr class="mig"><td>MIG '+esc(m.profile||m.mig_index||"")+'</td><td class="name" title="'+esc(m.uuid||"")+'">'+esc(m.uuid||m.name||"")+'</td><td>'+bar(mu,mt,color)+fmtInt(mu)+' / '+fmtInt(mt)+' MB</td><td class="num">'+(m.util_pct==null?"–":num(m.util_pct)+"%")+'</td><td></td><td></td><td class="cx"></td><td class="cx"></td><td class="cx"></td><td></td><td class="num">'+esc((m.processes||[]).length||"")+'</td><td class="cx"></td></tr>'});
 if(open)rows+='<tr class="det"><td colspan="12">'+detail(d,v)+'</td></tr>'})});
 if(!rows)html+='<div class="none">'+(Object.keys(devs).some(function(k){return (devs[k]||[]).length})?"nothing matches the filter":"no accelerators detected")+'</div>';
 else html+='<table><colgroup><col class="c-dev"><col class="c-name"><col class="c-mem"><col class="c-n"><col class="c-n"><col class="c-pw"><col class="c-n cx"><col class="c-clk cx"><col class="c-st cx"><col class="c-h"><col class="c-n"><col class="c-sp cx"></colgroup><thead><tr><th>device</th><th>name</th><th>memory</th><th class="num">util</th><th class="num">temp</th><th class="num">power</th><th class="num cx">fan</th><th class="num cx">clocks MHz</th><th class="cx">state</th><th>health</th><th class="num">procs</th><th class="cx">util · mem (history)</th></tr></thead><tbody>'+rows+'</tbody></table>';

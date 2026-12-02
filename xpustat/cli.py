@@ -8,9 +8,11 @@ import contextlib
 import datetime
 import io
 import os
+import re
 import signal
 import socket
 import sys
+import threading
 import time
 from typing import List, Optional
 
@@ -28,6 +30,23 @@ _USE_COLOR = sys.stdout.isatty() and os.name != "nt"
 
 def _c(code: str, text: str) -> str:
     return f"\033[{code}m{text}\033[0m" if _USE_COLOR else text
+
+
+_CTRL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+
+
+def _safe(text):
+    """Replace control characters in an untrusted string (process, device, host) so it cannot drive the terminal."""
+    return _CTRL.sub("?", text) if isinstance(text, str) else text
+
+
+def _clean(obj):
+    """:func:`_safe` over every string in a JSON payload from another host or a recording."""
+    if isinstance(obj, dict):
+        return {k: _clean(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_clean(v) for v in obj]
+    return _safe(obj)
 
 
 def _bold(text: str) -> str:
@@ -265,10 +284,10 @@ def _col_health(dev) -> str:
     if pstate is not None:
         bits.append(f"P{pstate}")
     elif getattr(dev, "perf_level", None):
-        bits.append(str(dev.perf_level))
+        bits.append(_safe(str(dev.perf_level)))
     reasons = [r for r in (getattr(dev, "throttle_reasons", None) or []) if r != "idle"]
     if reasons:
-        bits.append(_c("33", ",".join(_THROTTLE_SHORT.get(r, r) for r in reasons)))
+        bits.append(_c("33", _safe(",".join(str(_THROTTLE_SHORT.get(r, r)) for r in reasons))))
     elif getattr(dev, "throttled", None) is True:
         bits.append(_c("33", "throttled"))
     ecc = getattr(dev, "ecc_uncorrected", None)
@@ -285,16 +304,16 @@ def _proc_repr(p, show_user: bool, show_pid: bool, show_cmd: bool,
                full_cmd: bool = False, show_container: bool = False) -> str:
     parts: List[str] = []
     if show_container and p.container:
-        parts.append(_c("34", f"[{p.container}] "))
+        parts.append(_c("34", f"[{_safe(p.container)}] "))
     if show_user:
-        parts.append(_c("32", p.username))
+        parts.append(_c("32", _safe(p.username)))
     if show_cmd:
         if show_user:
             parts.append(_dim(":"))      # user:command, gpustat style
         cmd = p.command
         if full_cmd and p.cmdline:
             cmd = p.cmdline if len(p.cmdline) <= 80 else p.cmdline[:79] + "…"
-        parts.append(_c("1", cmd))
+        parts.append(_c("1", _safe(cmd)))
     if show_pid:
         parts.append(_dim(f"/{p.pid}"))
     mem = f"{p.gpu_mem_mb}M" if p.gpu_mem_mb is not None else ""
@@ -387,6 +406,7 @@ def _render(
             if ids is not None and getattr(dev, "device_index", None) not in ids:
                 continue
             idx, name, arch_tag, used, total, util, temp, power, procs = _fields(vendor, dev)
+            name, arch_tag = _safe(str(name)), _safe(arch_tag)
 
             if len(name) > _NAME_W:
                 name = name[:_NAME_W - 1] + "…"
@@ -421,7 +441,7 @@ def _render(
             # ── health (Huawei only) ────────────────────────────────────────
             health = getattr(dev, "health", None)
             if health and health != "OK":
-                line += f"  {_c('31', health)}"
+                line += f"  {_c('31', _safe(str(health)))}"
 
             _p(line)
 
@@ -435,8 +455,8 @@ def _render(
                 m_used = _c("1;33", f"{m.mem_used_mb:>{_MEM_W},}")
                 m_tot  = _dim(f"{m.mem_total_mb:>{_MEM_W},} MB")
                 m_pct  = f"  {int(m.mem_used_mb / m.mem_total_mb * 100):3d}%" if m.mem_total_mb > 0 else "    N/A"
-                _p(f"{indent}{_dim('├─')} {_bold(m.index_label):<10} {m.name:<{_NAME_W - 8}}{sep}"
-                   f"{m_used} {_dim('/')} {m_tot}  {_mem_bar(color, m.mem_used_mb, m.mem_total_mb)}{m_pct}  {_dim(m.uuid)}")
+                _p(f"{indent}{_dim('├─')} {_bold(m.index_label):<10} {_safe(m.name):<{_NAME_W - 8}}{sep}"
+                   f"{m_used} {_dim('/')} {m_tot}  {_mem_bar(color, m.mem_used_mb, m.mem_total_mb)}{m_pct}  {_dim(_safe(m.uuid))}")
 
             # ── process sub-lines ───────────────────────────────────────────
             if show_procs and procs:
@@ -515,14 +535,16 @@ def print_xpustat(
         nonlocal _stop
         _stop = True
 
-    signal.signal(signal.SIGINT, _handle_sigint)
+    # signal handlers can only be set from the main thread; restore the caller's on the way out
+    main_thread = threading.current_thread() is threading.main_thread()
+    prev_sigint = signal.signal(signal.SIGINT, _handle_sigint) if main_thread else None
 
     if in_place:
         sys.stdout.write("\033[?1049h\033[?25l")  # alt screen, hide cursor
 
     try:
         while not _stop:
-            kwargs["active_vendors"] = active_vendors
+            kwargs["active_vendors"] = active_vendors or None  # nothing seen yet: keep querying every vendor
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
                 active_vendors, _ = _render(**kwargs)
@@ -534,7 +556,7 @@ def print_xpustat(
                 lines = frame.rstrip("\n").split("\n")
                 sys.stdout.write("\033[H" + "\033[K\n".join(lines) + "\033[K\033[J")
             else:
-                if iteration > 0:
+                if iteration > 0 and sys.stdout.isatty():
                     sys.stdout.flush()
                     os.system(_CLEAR)
                 sys.stdout.write(frame)
@@ -547,6 +569,8 @@ def print_xpustat(
             while not _stop and time.monotonic() < deadline:
                 time.sleep(0.1)
     finally:
+        if main_thread:
+            signal.signal(signal.SIGINT, prev_sigint if prev_sigint is not None else signal.default_int_handler)
         if in_place:
             sys.stdout.write("\033[?25h\033[?1049l")  # show cursor, main screen
             sys.stdout.flush()
@@ -560,6 +584,7 @@ def _frame_lines(devices: dict, host: str, args, width: int = 0) -> List[str]:
     """Render a ``to_dict()`` payload (local or remote) as table lines with a host prefix."""
     lines: List[str] = []
     show_all = args.show_all
+    devices, host = _clean(devices), _safe(host)
     tag_w = max(width, len(host))
     prefix = _c("1;34", f"{host:<{tag_w}} ") if host else ""
     show_procs = show_all or args.show_user or args.show_pid or args.show_cmd
@@ -628,9 +653,9 @@ def _run_remote(args, include_cpu: bool) -> None:
         width = max((len(h.hostname or h.label) for h in hosts), default=0)
         out: List[str] = []
         for h in hosts:
-            label = h.hostname or h.label
+            label = _safe(h.hostname or h.label)
             if h.error:
-                out.append(_c("1;34", f"{label:<{width}} ") + _c("31", f"unreachable: {h.error}"))
+                out.append(_c("1;34", f"{label:<{width}} ") + _c("31", f"unreachable: {_safe(h.error)}"))
                 continue
             lines = _frame_lines(h.devices, label, args, width)
             out.extend(lines or [_c("1;34", f"{label:<{width}} ") + _dim("no accelerators detected")])
@@ -656,23 +681,23 @@ def _run_remote(args, include_cpu: bool) -> None:
     if interval is None:
         interval = 1.0
     count = 0
-    while True:
-        hosts = fetch()
-        if not args.no_header:
-            now = datetime.datetime.now().strftime("%a %b %d  %H:%M:%S  %Y")
-            print(f"{_bold('xpustat')} {__version__}{_dim('  ·  ')}{len(hosts)} host(s){_dim('  ·  ')}{now}")
-        for line in render(hosts):
-            print(line)
-        count += 1
-        if not interval or interval <= 0 or (args.count and count >= args.count):
-            break
-        print(_dim(f"  refreshing every {interval}s  ·  Ctrl+C to quit"))
-        try:
+    try:
+        while True:
+            hosts = fetch()
+            if not args.no_header:
+                now = datetime.datetime.now().strftime("%a %b %d  %H:%M:%S  %Y")
+                print(f"{_bold('xpustat')} {__version__}{_dim('  ·  ')}{len(hosts)} host(s){_dim('  ·  ')}{now}")
+            for line in render(hosts):
+                print(line)
+            count += 1
+            if not interval or interval <= 0 or (args.count and count >= args.count):
+                break
+            print(_dim(f"  refreshing every {interval}s  ·  Ctrl+C to quit"))
             time.sleep(interval)
-        except KeyboardInterrupt:
-            break
-        if sys.stdout.isatty():
-            os.system("cls" if os.name == "nt" else "clear")
+            if sys.stdout.isatty():
+                os.system("cls" if os.name == "nt" else "clear")
+    except KeyboardInterrupt:
+        pass
 
 
 def _stream_json(args, include_cpu: bool) -> None:
@@ -748,11 +773,16 @@ def _run_ui(args, include_cpu: bool) -> None:
     if args.no_local and not remote:
         sys.stderr.write("xpustat: --no-local needs --hosts, --ssh or --hosts-file\n")
         sys.exit(1)
+    try:
+        history = History(window=window, path=args.history_file)
+    except Exception as exc:  # sqlite3.Error or OSError: an unwritable or corrupt --history-file
+        sys.stderr.write(f"xpustat: cannot open {args.history_file}: {exc}\n")
+        sys.exit(1)
     cluster = ClusterCollector(urls=urls, ssh=ssh, command=args.ssh_command, include_cpu=include_cpu,
                                interval=interval or (5.0 if remote else 2.0), timeout=args.timeout,
                                local=None if args.no_local else True,  # type: ignore[arg-type]
                                stream=not args.no_stream and not args.ssh_command,
-                               history=History(window=window, path=args.history_file),
+                               history=history,
                                thresholds=_thresholds(args),
                                notifier=Notifier(args.alert_url, cooldown=args.alert_cooldown))
     try:
@@ -770,7 +800,7 @@ def _open_record(path: str, mode: str):
 
 def _run_record(args, include_cpu: bool) -> None:
     """Write one ``to_json(metadata=True)`` line per frame; render nothing unless -i."""
-    interval = args.interval if args.interval and args.interval > 0 else 0.0
+    interval = 1.0 if args.interval is None else max(args.interval, 0.0)  # bare -i means 1 s
     n = 0
     with _open_record(args.record, "a") as f:
         while True:
@@ -790,6 +820,9 @@ def _run_record(args, include_cpu: bool) -> None:
 
 def _run_replay(args) -> None:
     import json
+    if not os.path.isfile(args.replay):  # sqlite3.connect would create an empty file
+        sys.stderr.write(f"xpustat: cannot read {args.replay}: no such file\n")
+        sys.exit(1)
     if args.replay.endswith((".sqlite", ".db", ".sqlite3")):
         _run_replay_sqlite(args)
         return
@@ -808,12 +841,13 @@ def _run_replay(args) -> None:
     if args.json:
         print(json.dumps(frames, indent=2))
         return
-    interval = args.interval if args.interval and args.interval > 0 else 0.0
+    interval = 1.0 if args.interval is None else max(args.interval, 0.0)  # bare -i means 1 s
     for i, fr in enumerate(frames):
         devices = fr.get("devices", fr)
         if not args.no_header:
-            print(f"{_bold('xpustat')} {fr.get('xpustat_version', '')}{_dim('  ·  ')}{_bold(str(fr.get('hostname', '')))}"
-                  f"{_dim('  ·  ')}{fr.get('query_time', '')}{_dim('  ·  ')}frame {i + 1}/{len(frames)}")
+            print(f"{_bold('xpustat')} {_safe(str(fr.get('xpustat_version', '')))}{_dim('  ·  ')}"
+                  f"{_bold(_safe(str(fr.get('hostname', ''))))}{_dim('  ·  ')}{_safe(str(fr.get('query_time', '')))}"
+                  f"{_dim('  ·  ')}frame {i + 1}/{len(frames)}")
         lines = _frame_lines(devices, "", args)
         for line in lines or [_dim("  no accelerators detected")]:
             print(line)
@@ -841,7 +875,7 @@ def _run_replay_sqlite(args) -> None:
     if args.json:
         print(json.dumps(frames, indent=2))
         return
-    interval = args.interval if args.interval and args.interval > 0 else 0.0
+    interval = 1.0 if args.interval is None else max(args.interval, 0.0)  # bare -i means 1 s
     for i, fr in enumerate(frames):
         hosts = fr["hosts"]
         width = max(len(h.get("hostname") or h["host"]) for h in hosts)
@@ -849,7 +883,7 @@ def _run_replay_sqlite(args) -> None:
             when = datetime.datetime.fromtimestamp(fr["t"]).strftime("%a %b %d  %H:%M:%S  %Y")
             print(f"{_bold('xpustat')}{_dim('  ·  ')}{len(hosts)} host(s){_dim('  ·  ')}{when}{_dim('  ·  ')}frame {i + 1}/{len(frames)}")
         for h in hosts:
-            label = h.get("hostname") or h["host"]
+            label = _safe(h.get("hostname") or h["host"])
             lines = _frame_lines(h["devices"], label, args, width)
             for line in lines or [_c("1;34", f"{label:<{width}} ") + _dim("no accelerators detected")]:
                 print(line)
@@ -939,6 +973,7 @@ def _ensure_console_encoding() -> None:
 
 def main() -> None:
     import argparse
+    global _USE_COLOR
     _ensure_console_encoding()
 
     parser = argparse.ArgumentParser(
@@ -1090,6 +1125,8 @@ def main() -> None:
     parser.add_argument("--version", action="version",   version=f"xpustat {__version__}")
 
     args = parser.parse_args()
+    if args.no_color:
+        _USE_COLOR = False  # every path, not only the local table
     include_cpu = bool(args.cpu or (args.filter and "cpu" in args.filter))
 
     if args.print_completion:
@@ -1181,7 +1218,7 @@ def main() -> None:
     elif args.interval > 0:
         args.interval = max(0.1, args.interval)
     print_xpustat(
-        use_color=not args.no_color,
+        use_color=False if args.no_color else None,
         interval=args.interval,
         count=args.count,
         filter_vendors=args.filter,
