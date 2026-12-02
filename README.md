@@ -5,6 +5,12 @@
 
 A unified accelerator stat tool: `gpustat`, but for every vendor.
 
+Here **XPU** means any accelerator (GPU, NPU, TPU or AI chip), not Intel's XPU line: xpustat reads NVIDIA, AMD, Intel, Huawei Ascend, Apple Silicon, Tenstorrent and nine other backends through one table, one JSON schema and one Python API.
+
+![xpustat watching five hosts over ssh: NVIDIA, AMD, Huawei Ascend, Tenstorrent and Apple devices in one table](https://raw.githubusercontent.com/Bekhouche/xpustat/main/assets/demo.gif)
+
+<sub>Cluster view rendered by xpustat's own table code on simulated values; device names and memory sizes are those of the tested hardware below. [`scripts/make_demo_gif.py`](scripts/make_demo_gif.py) rebuilds it, or renders a real `--record` file.</sub>
+
 ## Supported backends
 
 | Status | Vendor | Device | CLI tool | Filter key |
@@ -51,6 +57,28 @@ python vendor_devices_tests/test_huawei.py
 python vendor_devices_tests/test_nvidia.py
 ```
 If the test successfully outputs your hardware metrics, please let us know so we can update the backend status to **✅ Tested**!
+
+## How it compares
+
+Each column is read from that project's own README or release notes (December 2026); "—" means the project does not document the feature.
+
+| | **xpustat** | [gpustat](https://github.com/wookayin/gpustat) 1.1.1 | [nvitop](https://github.com/XuehaiPan/nvitop) | [nvtop](https://github.com/Syllo/nvtop) | [all-smi](https://github.com/lablup/all-smi) |
+|---|---|---|---|---|---|
+| Language, install | Python, `pip` / conda, psutil only | Python, `pip` | Python, `pip` | C, distro packages, AppImage, conda | Rust, Homebrew, apt PPA |
+| Vendors | 15 backends + host CPU | NVIDIA (multi-vendor on unreleased `master`) | NVIDIA | NVIDIA, AMD, Intel, Apple, Ascend, TPU, Tenstorrent, MetaX, Enflame, Iluvatar, mobile SoCs | NVIDIA, AMD, Intel, Apple, TPU, Neuron, Tenstorrent, Rebellions, Furiosa |
+| Huawei Ascend | ✅ | unreleased | — | ✅ | — |
+| Hygon, Cambricon, Moore Threads | ✅ | — | — | — | — |
+| Interface | table, watch mode, browser UI | table, watch mode | interactive TUI | interactive TUI | interactive TUI |
+| Process sort, filter, kill | — | — | ✅ | ✅ | sort, filter |
+| Several hosts in one view | ssh or HTTP, terminal and browser | `gpustat-web` (separate, alpha) | — | — | ssh or HTTP, terminal |
+| Prometheus exporter | ✅ | — | `nvitop-exporter` | — | ✅ |
+| Record and replay | ✅ | — | — | — | ✅ |
+| Python API | ✅ | ✅ | ✅ | — | Rust library |
+| Device picking for frameworks | `pick_device`, `--select` | — | `nvisel` | — | — |
+| Alerts and webhooks | ✅ | — | — | — | — |
+| Training callbacks (HF, Lightning, Keras) | ✅ | — | — | — | — |
+
+If you want an interactive, keyboard-driven monitor, nvtop or all-smi serve better today; on NVIDIA-only machines nvitop has the richest process view. xpustat is for the cases where a pip install, a Python API, a browser view of several hosts or the less common vendors matter more.
 
 ## Documentation
 
