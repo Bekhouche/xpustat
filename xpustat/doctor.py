@@ -32,7 +32,7 @@ _CHECKS: Dict[str, dict] = {
     "moorethreads": {"tools": ["mthreads-gmi"], "probe": ["--version"]},
     "apple":        {"tools": ["ioreg"], "probe": None, "platform": "darwin"},
     "neuron":       {"tools": ["neuron-ls", "/opt/aws/neuron/bin/neuron-ls"], "probe": ["--version"]},
-    "tpu":          {"tools": ["tpu-info"], "probe": ["--version"]},
+    "tpu":          {"tools": ["tpu-info"], "probe": ["--version"], "binding": "tpu_info", "binding_pkg": "tpu-info"},
     "tenstorrent":  {"tools": ["tt-smi"], "probe": ["-v"]},
     "jetson":       {"tools": ["tegrastats"], "probe": None, "platform": "linux",
                      "note": "runs only when /etc/nv_tegra_release exists and nvidia-smi is absent"},

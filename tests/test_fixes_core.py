@@ -223,7 +223,7 @@ def test_schema_validates_every_backend():
         mod = sys.modules[col.__module__]
         stat_cls = [v for n, v in vars(mod).items() if n.endswith("Stat") and isinstance(v, type) and not n.startswith("MIG")]
         devices[key] = [_dummy(stat_cls[0]).to_dict()]
-    parsed = {"neuron": tv._parse_neuron_ls(tv._NEURON_LS), "tpu": tv._parse_dashboard(tv._TPU_DASH, "v6e"),
+    parsed = {"neuron": tv._parse_neuron_ls(tv._NEURON_LS), "tpu": tv._parse_tables(tv._TPU_LOAD),
               "tenstorrent": tv._parse_snapshot(tv._TT_SNAP), "jetson": [tv._parse_tegrastats(tv._TEGRA_ORIN, "Orin")],
               "rebellions": tv._parse_rbln_stat(tv._RBLN),
               "furiosa": tv._parse_furiosa(tv._FURIOSA_INFO, tv._FURIOSA_STATUS, tv._FURIOSA_PS),

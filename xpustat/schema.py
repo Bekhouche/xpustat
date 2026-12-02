@@ -80,7 +80,7 @@ VENDOR_FIELDS: Dict[str, Dict[str, dict]] = {
                "neuroncore_ids": {"type": "array", "items": {"type": "integer"}}, "bdf": _n("string"),
                "util_pct": _n("number"), **_PROCS},
     "tpu": {"device_id": {"type": "integer"}, "device_path": _n("string"), "util_pct": _n("number"),
-            "hbm_bw_util_pct": _n("number"), **_PROCS},
+            "hbm_bw_util_pct": _n("number"), "runtime_metrics": {"type": "boolean"}, **_PROCS},
     "tenstorrent": {"tt_device": {"type": "integer"}, "bus_id": _n("string"), "board_id": _ANY, "util_pct": _n("number"),
                     "temp_c": _n("number"), "power_w": _n("number"), "board_power_w": _n("number"),
                     "aiclk_mhz": _n("integer"), **_PROCS},
