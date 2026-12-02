@@ -1,5 +1,9 @@
 # Contributing
 
+## Issues and pull requests
+
+Every change starts with an issue and lands through a pull request; `main` accepts no direct pushes. Open the issue with one of the forms (bug report, hardware report or feature request), work on a branch, and open a pull request whose description says `Closes #<issue>`. The pull request merges once the CI jobs pass on Linux, macOS and Windows and every review conversation is resolved. Merges are squash or rebase, so `main` keeps a linear history.
+
 ## Running the tests
 
 The unit tests need `pytest` and `psutil` and no hardware; vendor outputs are replayed from fixtures.
@@ -25,7 +29,7 @@ One test is macOS-only (it compares the IOKit and `ioreg` paths on the same mach
 python vendor_devices_tests/test_amd.py
 ```
 
-If a backend marked untested in [Backends](backends.md) produces correct output on your hardware, open an issue with the script output, the vendor tool version and the device name, so the status can be updated.
+If a backend marked untested in [Backends](backends.md) produces correct output on your hardware, open a hardware report with the script output, the vendor tool version and the device name, so the status can be updated.
 
 ## Adding a backend
 

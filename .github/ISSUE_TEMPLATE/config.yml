@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation
+    url: https://salah.bekhouche.com/xpustat/
+    about: Installation, command line, Python API, backends and deployment.
