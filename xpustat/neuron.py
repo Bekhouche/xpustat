@@ -189,6 +189,14 @@ def _parse_neuron_ls(output: str) -> List[NeuronDeviceStat]:
             processes=processes,
             neuroncore_ids=core_ids,
         ))
+
+    # Older neuron-ls omits neuroncore_ids; global core ids are then the
+    # cumulative nc_count ranges in device order.
+    nxt = 0
+    for d in sorted(devices, key=lambda d: d.neuron_device):
+        if not d.neuroncore_ids and d.nc_count:
+            d.neuroncore_ids = list(range(nxt, nxt + d.nc_count))
+        nxt = max(d.neuroncore_ids) + 1 if d.neuroncore_ids else nxt + (d.nc_count or 0)
     return devices
 
 

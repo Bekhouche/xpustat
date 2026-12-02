@@ -157,51 +157,63 @@ def _query_ascend_dmi(cls: type) -> Optional[List[HuaweiNPUStat]]:
     except json.JSONDecodeError:
         return None
 
-    hw = data.get("hardware_brief", {})
+    hw = data.get("hardware_brief", {}) if isinstance(data, dict) else None
     npus: List[HuaweiNPUStat] = []
 
+    # Entries with an unparsable id ("N/A", null) or a non-dict shape are
+    # skipped; if nothing survives, the caller falls back to npu-smi.
     # ── Server format: hardware_brief is a dict ──────────────────────────────
     if isinstance(hw, dict):
-        server = hw.get("server", {})
+        server = hw.get("server") or {}
         card_type = server.get("type") or None
-        for dev in server.get("devices", []):
-            ai_info  = dev.get("ai_core_information", {})
-            mem_info = dev.get("memory_information", {})
-            pwr_info = dev.get("power_information", {})
-            npus.append(HuaweiNPUStat(
-                npu_id=int(dev.get("device_id", 0)),
-                chip_id=int(dev.get("chip_id", 0)),
-                name=dev.get("chip_name", "Ascend NPU"),
-                mem_used_mb=_parse_mb(mem_info.get("used", "0 MB")),
-                mem_total_mb=_parse_mb(mem_info.get("total", "0 MB")),
-                health=dev.get("health"),
-                temp_c=_parse_int_prefix(dev.get("temperature", "")),
-                power_w=_parse_float_prefix(pwr_info.get("realtime_power", "")),
-                ai_core_pct=_safe_int(ai_info.get("ai_core_usage")),
-                card_type=card_type,
-            ))
+        for dev in server.get("devices") or []:
+            try:
+                ai_info  = dev.get("ai_core_information") or {}
+                mem_info = dev.get("memory_information") or {}
+                pwr_info = dev.get("power_information") or {}
+                npus.append(HuaweiNPUStat(
+                    npu_id=int(dev.get("device_id", 0)),
+                    chip_id=int(dev.get("chip_id", 0)),
+                    name=dev.get("chip_name", "Ascend NPU"),
+                    mem_used_mb=_parse_mb(mem_info.get("used", "0 MB")),
+                    mem_total_mb=_parse_mb(mem_info.get("total", "0 MB")),
+                    health=dev.get("health"),
+                    temp_c=_parse_int_prefix(dev.get("temperature", "")),
+                    power_w=_parse_float_prefix(pwr_info.get("realtime_power", "")),
+                    ai_core_pct=_opt_int(ai_info.get("ai_core_usage")),
+                    card_type=card_type,
+                ))
+            except (AttributeError, TypeError, ValueError):
+                continue
 
     # ── Card-list format: hardware_brief is a list ───────────────────────────
     elif isinstance(hw, list):
         for card in hw:
-            npu_id     = int(card.get("card_id", 0))
-            card_type  = card.get("type", "") or None
-            card_power = _safe_float(card.get("power"))
-            for chip in card.get("chip_list", []):
-                ai_info  = chip.get("ai_core_information", {})
-                mem_info = chip.get("memory_information", {})
-                npus.append(HuaweiNPUStat(
-                    npu_id=npu_id,
-                    chip_id=int(chip.get("chip_id", 0)),
-                    name=f"Ascend {chip.get('chip_name', '')}".strip(),
-                    mem_used_mb=_safe_int(mem_info.get("memory_used")),
-                    mem_total_mb=_safe_int(mem_info.get("memory_total")),
-                    health=chip.get("health"),
-                    temp_c=_safe_int(chip.get("temperature")),
-                    power_w=_safe_float(chip.get("realtime_power")) or card_power,
-                    ai_core_pct=_safe_int(ai_info.get("ai_core_usage")),
-                    card_type=card_type,
-                ))
+            try:
+                npu_id     = int(card.get("card_id", 0))
+                card_type  = card.get("type", "") or None
+                card_power = _safe_float(card.get("power"))
+                chips      = card.get("chip_list") or []
+            except (AttributeError, TypeError, ValueError):
+                continue
+            for chip in chips:
+                try:
+                    ai_info  = chip.get("ai_core_information") or {}
+                    mem_info = chip.get("memory_information") or {}
+                    npus.append(HuaweiNPUStat(
+                        npu_id=npu_id,
+                        chip_id=int(chip.get("chip_id", 0)),
+                        name=f"Ascend {chip.get('chip_name', '')}".strip(),
+                        mem_used_mb=_safe_int(mem_info.get("memory_used")),
+                        mem_total_mb=_safe_int(mem_info.get("memory_total")),
+                        health=chip.get("health"),
+                        temp_c=_opt_int(chip.get("temperature")),
+                        power_w=_safe_float(chip.get("realtime_power")) or card_power,
+                        ai_core_pct=_opt_int(ai_info.get("ai_core_usage")),
+                        card_type=card_type,
+                    ))
+                except (AttributeError, TypeError, ValueError):
+                    continue
 
     return npus if npus else None
 
@@ -210,9 +222,7 @@ def _query_ascend_dmi(cls: type) -> Optional[List[HuaweiNPUStat]]:
 # npu-smi info table parser
 # ---------------------------------------------------------------------------
 
-_DATA_ROW  = re.compile(r"^\|(.+)\|(.+)\|(.+)\|$")
 _MEM_FIELD = re.compile(r"(\d+)\s*/\s*(\d+)")
-_POWER_TEMP = re.compile(r"([\d.]+)\s+(\d+)")
 
 
 def _parse_npu_smi_info(output: str) -> List[HuaweiNPUStat]:
@@ -220,16 +230,24 @@ def _parse_npu_smi_info(output: str) -> List[HuaweiNPUStat]:
     Parse the ASCII table from `npu-smi info`.
 
     Each device occupies two consecutive data rows:
-      Row 1: | NPU_ID  Name | Health | Power(W)  Temp(C) |
-      Row 2: | Chip_ID Dev  | Bus-Id | AICore(%) Used/Total |
+      Row 1: | NPU_ID  Name | Health | Power(W)  Temp(C)  Hugepages Used/Total |
+      Row 2: | Chip_ID Dev  | Bus-Id | AICore(%) [Memory Used/Total] HBM Used/Total |
+
+    Parsing stops at the process table ("Process id" header), whose rows
+    would otherwise read as devices.
     """
     data_rows: List[tuple] = []
 
     for raw in output.splitlines():
-        m = _DATA_ROW.match(raw.strip())
-        if not m:
+        if "Process id" in raw:
+            break
+        line = raw.strip()
+        if not (line.startswith("|") and line.endswith("|")):
             continue
-        c1, c2, c3 = m.group(1).strip(), m.group(2).strip(), m.group(3).strip()
+        cells = [c.strip() for c in line[1:-1].split("|")]
+        if len(cells) != 3:
+            continue
+        c1, c2, c3 = cells
         first = c1.split()[0] if c1.split() else ""
         if not first.isdigit():
             continue
@@ -247,22 +265,24 @@ def _parse_npu_smi_info(output: str) -> List[HuaweiNPUStat]:
             chip_id = int(r2c1.split()[0])
             health  = r1c2.strip() or None
 
-            # Power and temperature from row-1 col-3: "12.8  56"
-            pt = _POWER_TEMP.search(r1c3)
-            power_w = float(pt.group(1)) if pt else None
-            temp_c  = int(pt.group(2))   if pt else None
+            # Power and temperature from row-1 col-3: "12.8  56"; power may
+            # print as "NA" (310P) or "-", so read by position, not pattern.
+            pt = r1c3.split()
+            power_w = _safe_float(pt[0]) if pt else None
+            temp_c  = _opt_int(pt[1]) if len(pt) > 1 else None
 
-            # AI core % from row-2 col-3 before the memory field
+            # Row-2 col-3: "AICore  [Memory used/total]  HBM used/total".
+            # Take the last pair with a non-zero total (HBM on 910/910B,
+            # Memory-Usage on 310); AICore% is whatever precedes the pairs.
             ai_core_pct: Optional[int] = None
-            mem_match = _MEM_FIELD.search(r2c3)
-            if mem_match:
-                # Everything before the memory field is AICore%
-                pre = r2c3[:mem_match.start()].strip()
-                ai_m = re.search(r"(\d+)", pre)
+            pairs = list(_MEM_FIELD.finditer(r2c3))
+            if pairs:
+                ai_m = re.search(r"(\d+)", r2c3[:pairs[0].start()])
                 if ai_m:
                     ai_core_pct = int(ai_m.group(1))
-                mem_used_mb  = int(mem_match.group(1))
-                mem_total_mb = int(mem_match.group(2))
+                mem = [p for p in pairs if int(p.group(2)) > 0] or pairs
+                mem_used_mb  = int(mem[-1].group(1))
+                mem_total_mb = int(mem[-1].group(2))
             else:
                 mem_used_mb = mem_total_mb = 0
 
@@ -308,6 +328,14 @@ def _safe_int(v) -> int:
         return int(v)
     except (TypeError, ValueError):
         return 0
+
+
+def _opt_int(v) -> Optional[int]:
+    """Like _safe_int, but None for a missing or unparsable value."""
+    try:
+        return int(float(v))
+    except (TypeError, ValueError):
+        return None
 
 
 def _safe_float(v) -> Optional[float]:

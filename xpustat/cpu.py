@@ -40,7 +40,8 @@ from ._device import DeviceMixin
 from ._process import ProcessInfo
 
 _MIB = 1024 * 1024
-_RAPL_PACKAGE = "/sys/class/powercap/intel-rapl:0/energy_uj"
+_RAPL_DIR = "/sys/class/powercap"
+_RAPL_PACKAGE = re.compile(r"intel-rapl:\d+$")  # one per socket; not sub-domains (intel-rapl:0:0)
 _CGROUP_CPU = "/sys/fs/cgroup/cpu.max"
 _CGROUP_MEM = "/sys/fs/cgroup/memory.max"
 _NUMA_DIR = "/sys/devices/system/node"
@@ -223,9 +224,12 @@ def _query(psutil, top_n: int = 5, sample: float = 0.1) -> CPUStat:
     except Exception:
         pass
 
+    # Windows has no load average: psutil emulates one that reads 0.0 on the
+    # first call, which a one-shot query would print as real.
     load = None
     try:
-        load = tuple(round(x, 2) for x in psutil.getloadavg())
+        if sys.platform != "win32":
+            load = tuple(round(x, 2) for x in psutil.getloadavg())
     except Exception:
         pass
 
@@ -393,19 +397,24 @@ def _temperature(psutil) -> Optional[int]:
     return None
 
 
-def _rapl_power(interval: float = 0.05) -> Optional[float]:
-    """Package power from the RAPL energy counter, sampled over *interval* seconds."""
-    first = _read(_RAPL_PACKAGE)
-    if first is None or not first.strip().isdigit():
+def _rapl_power(interval: float = 0.05, root: str = _RAPL_DIR) -> Optional[float]:
+    """Package power summed over every socket's RAPL energy counter, sampled over *interval* seconds."""
+    try:
+        paths = [os.path.join(root, d, "energy_uj") for d in sorted(os.listdir(root)) if _RAPL_PACKAGE.match(d)]
+    except OSError:
+        return None
+    first = {p: _read(p) for p in paths}
+    paths = [p for p in paths if first[p] is not None and first[p].strip().isdigit()]
+    if not paths:
         return None
     t0 = time.perf_counter()
     time.sleep(interval)
-    second = _read(_RAPL_PACKAGE)
+    second = {p: _read(p) for p in paths}
     dt = time.perf_counter() - t0
-    if second is None or not second.strip().isdigit() or dt <= 0:
+    if dt <= 0 or any(v is None or not v.strip().isdigit() for v in second.values()):
         return None
-    delta = int(second) - int(first)
-    if delta < 0:  # counter wrapped
+    delta = sum(int(second[p]) - int(first[p]) for p in paths)
+    if any(int(second[p]) < int(first[p]) for p in paths):  # counter wrapped
         return None
     return round(delta / 1e6 / dt, 1)
 

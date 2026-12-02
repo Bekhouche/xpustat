@@ -62,8 +62,15 @@ def _load_cf():
     return _cf
 
 
+_cfstrs: Dict[str, int] = {}
+
+
 def _cfstr(s: str):
-    return _load_cf().CFStringCreateWithCString(None, s.encode(), _kUTF8)
+    """A CFString for the constant *s*, created once and kept (never released)."""
+    ref = _cfstrs.get(s)
+    if ref is None:
+        ref = _cfstrs[s] = _load_cf().CFStringCreateWithCString(None, s.encode(), _kUTF8)
+    return ref
 
 
 def _pystr(ref) -> str:
@@ -328,7 +335,7 @@ def _temperature_keys() -> List[str]:
     try:
         with open(path, "r") as f:
             keys = json.load(f)
-        if isinstance(keys, list) and keys:
+        if isinstance(keys, list):  # [] is a valid answer: no temperature keys
             _smc["keys"] = keys
             return keys
     except (OSError, ValueError):
@@ -350,6 +357,8 @@ def _temperature_keys() -> List[str]:
             if v is not None and 0 < v < 150:
                 keys.append(name)
     _smc["keys"] = keys
+    if not count:
+        return keys  # enumeration failed; do not cache an empty answer
     try:
         os.makedirs(_CACHE_DIR, exist_ok=True)
         with open(path, "w") as f:

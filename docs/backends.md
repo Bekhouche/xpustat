@@ -14,7 +14,7 @@ Status legend: **tested** means run on the named hardware by the authors; **unte
 | Fallback | `nvidia-smi --query-gpu=index,uuid,name,compute_cap,memory.used,memory.total,utilization.gpu,temperature.gpu,power.draw,power.limit --format=csv,noheader,nounits` and `nvidia-smi --query-compute-apps=gpu_uuid,pid,process_name,used_gpu_memory --format=csv,noheader,nounits`, run concurrently |
 | Fields | `uuid`, `cuda_cc`, `util_pct`, `temp_c`, `power_w`, `power_limit_w`, fan, SM and memory clocks, encoder/decoder load, ECC counts, P-state, throttle reasons, PCIe link, energy (NVML only); per process: memory, SM/memory/codec utilization, command line, RSS, container |
 
-On a seven-GPU host, the two `nvidia-smi` calls take about 154 ms and 97 ms; running them concurrently brought the query from 246 ms to 172 ms. The NVML path took 123 ms on the same host. The extended fields come from a third `nvidia-smi --query-gpu` call kept separate from the base one, so a driver that rejects a newer field loses only those columns, and per-process utilization from `nvidia-smi pmon -c 1`; both run in the same concurrent batch. On the NVML path, `nvmlDeviceGetProcessUtilization` returns samples only for recently active processes, so `sm_pct` can be `None` for an idle one.
+On a seven-GPU host, the two `nvidia-smi` calls take about 154 ms and 97 ms; running them concurrently brought the query from 246 ms to 172 ms. The NVML path took 123 ms on the same host. The extended fields come from a third `nvidia-smi --query-gpu` call kept separate from the base one, so a driver that rejects a newer field loses only those columns, and per-process utilization from `nvidia-smi pmon -c 1`; both run in the same concurrent batch. A driver that rejects `compute_cap` in the base query (R470 and older) gets the query again without it, and `cuda_cc` is then `None`. Memory that `nvidia-smi` prints as `[N/A]` (unified-memory parts such as the DGX Spark GB10) reads 0 and the GPU is still listed. NVML memory uses `nvmlMemory_v2` when the binding and driver support it, so `mem_used_mb` excludes driver-reserved memory as `nvidia-smi` does; older bindings fall back to the v1 call. `throttled` is `None` when the driver does not report throttle reasons. On the NVML path, `nvmlDeviceGetProcessUtilization` returns samples only for recently active processes, so `sm_pct` can be `None` for an idle one.
 
 On the NVML path, a GPU in MIG mode also lists its compute instances in `mig_instances`, each with its `MIG-` UUID, GPU-instance and compute-instance ids, memory and processes. The `nvidia-smi` path lists them from `nvidia-smi -L` with the profile name and UUID only; memory used is 0 and the total is read from the profile name. This was written from the NVML API and has not been run on a MIG-enabled GPU; the L4 used for testing does not support MIG.
 
@@ -39,7 +39,7 @@ The module name is read from `/proc/device-tree/model`. The backend only runs on
 | Fallback | `amd-smi static --json`, `amd-smi metric --json` and `amd-smi process --json`, run concurrently |
 | Fields | `gfx_target`, `util_pct`, `temp_c` (edge, else hotspot), `power_w` (socket power), fan percent and rpm, graphics and memory clocks, memory-controller activity, hotspot and VRAM temperatures, ECC counts, `throttled` from `power.throttle_status`, perf level, PCIe generation and width, power limit, energy on cards that report it, BDF; per-process VRAM, command line, RSS, container |
 
-Each `amd-smi` call takes about 150 to 165 ms on ROCm 10; concurrent execution brought the query from 460 ms to 167 ms. Sections that `amd-smi` reports as `"N/A"` (for example `usage` on an integrated GPU) are tolerated, which is why an APU shows `N/A` for utilization rather than being dropped.
+Both JSON shapes of `amd-smi` are read: `{"gpu_data": [...]}` and the top-level list printed by ROCm 6.0 to 6.3. On the `amdsmi` path, `fan_rpm` comes from `amdsmi_get_gpu_fan_rpms` and `fan_pct` from the relative fan speed over its maximum. Each `amd-smi` call takes about 150 to 165 ms on ROCm 10; concurrent execution brought the query from 460 ms to 167 ms. Sections that `amd-smi` reports as `"N/A"` (for example `usage` on an integrated GPU) are tolerated, which is why an APU shows `N/A` for utilization rather than being dropped.
 
 ## Intel Gaudi
 
@@ -70,6 +70,8 @@ Intel released XPU Manager 2.0 in 2026 with the same `xpu-smi` command name; the
 | Preferred | `ascend-dmi -i --format json` when `ascend-dmi` is present |
 | Fallback | `npu-smi info`, then `npu-smi info -t <type> -i <id>` per NPU for the detail tables |
 | Fields | `npu_id`, `chip_id`, `health`, `temp_c`, `power_w`, `ai_core_pct`, `card_type` |
+
+The `npu-smi info` fallback reads memory from the last used/total pair of the second device row: HBM on 910 and 910B, `Memory-Usage` on 310 cards. Parsing stops at the process table. A power column printed as `NA` or `-` (310P) gives `power_w` `None`; a temperature or AI Core value that is missing is `None`, not 0. An `ascend-dmi` entry with an unreadable id is skipped, and when none is left the `npu-smi` fallback runs.
 
 Devices are addressed as `npu:chip` in the CLI and in `index_label`. A `health` value other than `OK` is shown in red next to the device line.
 
@@ -121,7 +123,7 @@ The in-process read takes about 2 ms against 25 ms for `ioreg`; a loop of 5,000 
 | Command | `neuron-ls --json-output` (also looked for at `/opt/aws/neuron/bin/neuron-ls`) |
 | Fields | `neuron_device`, `nc_count`, `bdf`, `mem_total_mb` from `memory_size`, processes from `neuron_processes` |
 
-`neuron-ls` reports inventory and attached processes, not live memory usage; that comes only from the streaming `neuron-monitor` daemon. `mem_used_mb` is therefore 0 and `util_pct` is `None`. The device name is built as `AWS Neuron (<n> NeuronCores)` because `neuron-ls` does not include the chip generation in its JSON.
+`neuron-ls` reports inventory and attached processes, not live memory usage; that comes only from the streaming `neuron-monitor` daemon. `mem_used_mb` is therefore 0 and `util_pct` is `None`. The device name is built as `AWS Neuron (<n> NeuronCores)` because `neuron-ls` does not include the chip generation in its JSON. When `neuroncore_ids` is absent, the global core ids are derived from `nc_count` as consecutive ranges in device order, so `NEURON_RT_VISIBLE_CORES` still lists them.
 
 ## Google Cloud TPU
 
@@ -141,7 +143,7 @@ The name is `TPU <type>` using the `accelerator type` line of `tpu-info --versio
 | Key | `cpu` |
 | Status | tested on Apple M5 (macOS), AMD Ryzen and Intel Xeon hosts (Linux) |
 | Source | `psutil`, plus `/proc/cpuinfo`, `sysctl`, `/sys/class/powercap` (RAPL), `/sys/fs/cgroup` and `/sys/devices/system/node` where present |
-| Fields | model, ISA, physical and logical cores, `4P+6E` layout on Apple Silicon, sockets, NUMA nodes, frequency, utilization total and per core, load average, RAM used/total/available, swap, temperature (Linux sensors), package power (Linux RAPL when the counter is readable), cgroup v2 CPU and memory limits, top processes by resident memory |
+| Fields | model, ISA, physical and logical cores, `4P+6E` layout on Apple Silicon, sockets, NUMA nodes, frequency, utilization total and per core, load average (not on Windows, where `psutil` only emulates one), RAM used/total/available, swap, temperature (Linux sensors), package power (Linux RAPL when the counter is readable, summed over every socket), cgroup v2 CPU and memory limits, top processes by resident memory |
 
 Opt-in only: `query_all(include_cpu=True)` or `xpustat --cpu`. The first utilization reading in a process samples for 0.1 s; later readings use the delta since the previous call. Temperature and power are `None` on macOS and on hosts whose RAPL counter is root-only. On Linux the backend never needs root.
 
