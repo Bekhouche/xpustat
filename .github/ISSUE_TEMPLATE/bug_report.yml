@@ -1,0 +1,45 @@
+name: Bug report
+description: xpustat shows a wrong value, misses a device or fails.
+labels: [bug]
+body:
+  - type: dropdown
+    id: backend
+    attributes:
+      label: Backend
+      description: The filter key of the affected backend, as in the README table.
+      options: [nvidia, amd, gaudi, intel, huawei, hygon, cambricon, moorethreads, apple, neuron, tpu, tenstorrent, jetson, rebellions, furiosa, cpu, "none / not backend-specific"]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: The command you ran, what it printed and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: version
+    attributes:
+      label: xpustat --version
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: xpustat --doctor
+      description: Shows which tools and bindings xpustat found and how long each backend took.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: raw
+    attributes:
+      label: Raw tool output (optional)
+      description: The output of the vendor tool xpustat calls (for example `nvidia-smi -q -x` or `tt-smi -s --snapshot_no_tty`). It lets the parser be tested on your exact format. Remove serial numbers if needed.
+      render: text
+  - type: input
+    id: platform
+    attributes:
+      label: Platform
+      placeholder: Ubuntu 24.04, Python 3.12, driver 570.86

@@ -1,0 +1,16 @@
+name: Feature request
+description: A new backend, field, output format or option.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What you need
+      description: The feature, and the case where you would use it.
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: Where the data comes from
+      description: For a new backend or field, the tool or API that reports it, with a sample of its output if you have one.

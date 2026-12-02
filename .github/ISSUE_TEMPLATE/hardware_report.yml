@@ -1,0 +1,54 @@
+name: Hardware report
+description: You ran a backend on a real device. Untested backends become tested this way.
+labels: [hardware]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Run the script for your vendor from a clone, no install needed:
+
+        ```bash
+        python vendor_devices_tests/test_<vendor>.py
+        ```
+
+        Then report what it found, whether it worked or not.
+  - type: dropdown
+    id: backend
+    attributes:
+      label: Backend
+      options: [nvidia, amd, gaudi, intel, huawei, hygon, cambricon, moorethreads, apple, neuron, tpu, tenstorrent, jetson, rebellions, furiosa]
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      description: Model and count.
+      placeholder: 4 x Blackhole p300c
+    validations:
+      required: true
+  - type: input
+    id: tool
+    attributes:
+      label: Vendor tool and version
+      placeholder: tt-smi 6.7.0
+    validations:
+      required: true
+  - type: input
+    id: xpustat
+    attributes:
+      label: xpustat version or commit
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Result
+      description: Devices found, a sample of the values (temperature, power, memory, processes) and anything wrong or missing.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Script output
+      render: text
