@@ -153,6 +153,7 @@ class NvidiaGPUStat(DeviceMixin):
         #: ``hw_slowdown``, ``sync_boost``, ``sw_thermal``, ``hw_thermal``,
         #: ``hw_power_brake``, ``display_clocks``. Empty when unthrottled.
         self.throttle_reasons: List[str] = list(throttle_reasons or [])
+        self._throttle_known = throttle_reasons is not None
         #: Energy consumed since the driver loaded, joules (NVML only).
         self.energy_j = energy_j
         self.pcie_gen = pcie_gen
@@ -161,7 +162,7 @@ class NvidiaGPUStat(DeviceMixin):
     @property
     def throttled(self) -> Optional[bool]:
         """True when a reason other than ``idle`` is active; ``None`` when unknown."""
-        if self.pstate is None and not self.throttle_reasons:
+        if not self._throttle_known or (self.pstate is None and not self.throttle_reasons):
             return None
         return any(r != "idle" for r in self.throttle_reasons)
 
@@ -286,9 +287,10 @@ class NvidiaGPUStatCollection:
                 if isinstance(uuid, bytes):
                     uuid = uuid.decode()
 
-                mem = _pynvml.nvmlDeviceGetMemoryInfo(handle)
-                mem_used_mb = mem.used // (1024 * 1024)
-                mem_total_mb = mem.total // (1024 * 1024)
+                try:
+                    mem_used_mb, mem_total_mb = _nvml_memory_mb(handle)
+                except _pynvml.NVMLError:
+                    mem_used_mb = mem_total_mb = 0  # unified-memory parts (GB10)
 
                 try:
                     util = _pynvml.nvmlDeviceGetUtilizationRates(handle)
@@ -336,7 +338,7 @@ class NvidiaGPUStatCollection:
                             else None
                         )
                         u = proc_util.get(p.pid, {})
-                        processes.append(enrich_full(p.pid, "", gpu_mem_mb=gmem, **u))
+                        processes.append(enrich_full(p.pid, _nvml_process_name(p.pid), gpu_mem_mb=gmem, **u))
                 except _pynvml.NVMLError:
                     pass
 
@@ -409,7 +411,14 @@ class NvidiaGPUStatCollection:
             )
             f_pmon = pool.submit(cls._smi, "pmon", "-c", "1")
             f_list = pool.submit(cls._smi, "-L")
-        gpu_out = f_gpu.result()
+        gpu_out, has_cc = f_gpu.result(), True
+        if gpu_out is None:
+            # Old drivers (R470) reject compute_cap and with it the whole query.
+            gpu_out, has_cc = cls._smi(
+                "--query-gpu=index,uuid,name,memory.used,memory.total,"
+                "utilization.gpu,temperature.gpu,power.draw,power.limit",
+                "--format=csv,noheader,nounits",
+            ), False
         if gpu_out is None:
             return cls([], backend="none")
         ext = _parse_extended(f_ext.result())
@@ -421,15 +430,18 @@ class NvidiaGPUStatCollection:
 
         for line in gpu_out.strip().splitlines():
             parts = [p.strip() for p in line.split(",")]
+            if not has_cc:
+                parts.insert(3, "")
             if len(parts) < 5:
                 continue
             try:
                 idx      = int(parts[0])
                 uuid     = parts[1]
                 name     = parts[2]
-                cc       = parts[3]       if len(parts) > 3 else None
-                mem_used = int(parts[4])
-                mem_tot  = int(parts[5])
+                cc       = parts[3] or None
+                # [N/A] on unified-memory parts (DGX Spark GB10): keep the GPU.
+                mem_used = _to_int(parts[4]) or 0
+                mem_tot  = _to_int(parts[5]) or 0
                 util     = _to_int(parts[6])   if len(parts) > 6 else None
                 temp     = _to_int(parts[7])   if len(parts) > 7 else None
                 power    = _to_float(parts[8]) if len(parts) > 8 else None
@@ -524,7 +536,7 @@ def _parse_extended(out: Optional[str]) -> Dict[int, dict]:
             fan_pct=_to_int(v[0]), clock_sm_mhz=_to_int(v[1]), clock_mem_mhz=_to_int(v[2]),
             clock_max_sm_mhz=_to_int(v[3]), enc_pct=_to_int(v[4]), dec_pct=_to_int(v[5]),
             ecc_uncorrected=_to_int(v[6]), ecc_corrected=_to_int(v[7]), pstate=pstate,
-            throttle_reasons=throttle_reason_names(mask) if mask is not None else [],
+            throttle_reasons=throttle_reason_names(mask) if mask is not None else None,
             pcie_gen=_to_int(v[10]), pcie_width=_to_int(v[11]),
         )
     return result
@@ -613,11 +625,27 @@ def _extra_fields_nvml(handle) -> dict:
         ecc_corrected=_nvml_try(lambda: int(n.nvmlDeviceGetTotalEccErrors(
             handle, n.NVML_MEMORY_ERROR_TYPE_CORRECTED, n.NVML_VOLATILE_ECC))),
         pstate=_nvml_try(lambda: int(n.nvmlDeviceGetPerformanceState(handle))),
-        throttle_reasons=throttle_reason_names(mask) if mask is not None else [],
+        throttle_reasons=throttle_reason_names(mask) if mask is not None else None,
         energy_j=round(energy_mj / 1000.0, 1) if energy_mj is not None else None,
         pcie_gen=_nvml_try(lambda: int(n.nvmlDeviceGetCurrPcieLinkGeneration(handle))),
         pcie_width=_nvml_try(lambda: int(n.nvmlDeviceGetCurrPcieLinkWidth(handle))),
     )
+
+
+def _nvml_memory_mb(handle) -> tuple:
+    """(used, total) MB. ``nvmlMemory_v2`` excludes driver-reserved memory from
+    ``used``, as nvidia-smi does since R510; older pynvml or drivers get v1."""
+    try:
+        mem = _pynvml.nvmlDeviceGetMemoryInfo(handle, version=_pynvml.nvmlMemory_v2)
+    except (TypeError, AttributeError, _pynvml.NVMLError):
+        mem = _pynvml.nvmlDeviceGetMemoryInfo(handle)
+    return mem.used // (1024 * 1024), mem.total // (1024 * 1024)
+
+
+def _nvml_process_name(pid: int) -> str:
+    """The name NVML reports, used when psutil cannot read the process."""
+    name = _nvml_try(lambda: _pynvml.nvmlSystemGetProcessName(pid), "")
+    return name.decode(errors="replace") if isinstance(name, bytes) else str(name or "")
 
 
 def _process_utilization_nvml(handle) -> Dict[int, dict]:
@@ -662,7 +690,7 @@ def _mig_instances_nvml(handle, parent_index: int) -> List[MIGInstanceStat]:
             uuid = _pynvml.nvmlDeviceGetUUID(mig)
             if isinstance(uuid, bytes):
                 uuid = uuid.decode()
-            mem = _pynvml.nvmlDeviceGetMemoryInfo(mig)
+            mem_used_mb, mem_total_mb = _nvml_memory_mb(mig)
         except Exception:
             continue
         gi = ci = None
@@ -680,7 +708,7 @@ def _mig_instances_nvml(handle, parent_index: int) -> List[MIGInstanceStat]:
             pass
         out.append(MIGInstanceStat(
             parent_index=parent_index, uuid=str(uuid),
-            mem_used_mb=mem.used // (1024 * 1024), mem_total_mb=mem.total // (1024 * 1024),
+            mem_used_mb=mem_used_mb, mem_total_mb=mem_total_mb,
             gpu_instance_id=gi, compute_instance_id=ci, processes=processes,
         ))
     return out

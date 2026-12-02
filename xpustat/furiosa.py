@@ -187,6 +187,18 @@ def _int(value: Any) -> Optional[int]:
     return int(round(v)) if v is not None else None
 
 
+def _bytes(value: Any) -> Optional[int]:
+    """Bytes from ``17179869184`` or ``"1.5 GiB"`` / ``"512 MiB"`` / ``"4KiB"``."""
+    v = _num(value)
+    if v is None:
+        return None
+    text = str(value).strip().lower()
+    for suffix, mult in (("gib", 1024 ** 3), ("gb", 1024 ** 3), ("mib", _MIB), ("mb", _MIB), ("kib", 1024), ("kb", 1024)):
+        if text.endswith(suffix):
+            return int(v * mult)
+    return int(v)
+
+
 def _dev_index(name: Any) -> Optional[int]:
     m = _DEV.search(str(name or ""))
     return int(m.group(1)) if m else None
@@ -221,8 +233,8 @@ def _parse_furiosa(info_text: str, status_text: Optional[str], ps_text: Optional
         st = status_by_idx.get(idx, {})
         memory = st.get("memory") if isinstance(st.get("memory"), dict) else {}
         dram = memory.get("DRAM") or memory.get("dram") or {}
-        used = int(dram.get("used_size") or 0) if isinstance(dram, dict) else 0
-        total = int(dram.get("total_size") or 0) if isinstance(dram, dict) else 0
+        used = (_bytes(dram.get("used_size")) or 0) if isinstance(dram, dict) else 0
+        total = (_bytes(dram.get("total_size")) or 0) if isinstance(dram, dict) else 0
         pe = []
         for u in st.get("pe_utilizations") or []:
             if isinstance(u, dict):

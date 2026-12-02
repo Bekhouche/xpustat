@@ -236,25 +236,30 @@ class AMDGPUStatCollection:
                     pass
 
                 # ── temperature ─────────────────────────────────────────────
+                # Edge, else hotspot (MI-series parts have no edge sensor).
                 temp_c: Optional[int] = None
-                try:
-                    temp_c = int(
-                        _amdsmi.amdsmi_get_temp_metric(
-                            handle,
-                            _amdsmi.AmdSmiTemperatureType.EDGE,
-                            _amdsmi.AmdSmiTemperatureMetric.CURRENT,
+                for sensor in ("EDGE", "HOTSPOT"):
+                    try:
+                        temp_c = int(
+                            _amdsmi.amdsmi_get_temp_metric(
+                                handle,
+                                getattr(_amdsmi.AmdSmiTemperatureType, sensor),
+                                _amdsmi.AmdSmiTemperatureMetric.CURRENT,
+                            )
                         )
-                    )
-                except Exception:
-                    pass
+                        break
+                    except Exception:
+                        pass
 
                 # ── power ───────────────────────────────────────────────────
                 power_w: Optional[float] = None
                 try:
                     pwr = _amdsmi.amdsmi_get_power_info(handle)
-                    raw = pwr.get("average_socket_power") or pwr.get("current_socket_power")
-                    if raw is not None:
-                        power_w = float(raw)
+                    # Either key can read "N/A"; take the first that parses.
+                    for key in ("average_socket_power", "current_socket_power"):
+                        power_w = _float_or_none(pwr.get(key))
+                        if power_w is not None:
+                            break
                 except Exception:
                     pass
 
@@ -268,7 +273,9 @@ class AMDGPUStatCollection:
                             continue
                         mem_val = p.get("memory_usage", {}).get("vram_mem", 0)
                         gpu_mem_mb = int(mem_val) // (1024 * 1024) if mem_val else None
-                        processes.append(enrich_full(pid, "", gpu_mem_mb=gpu_mem_mb))
+                        name = p.get("name")
+                        cmd = name if isinstance(name, str) and name != "N/A" else ""
+                        processes.append(enrich_full(pid, cmd, gpu_mem_mb=gpu_mem_mb))
                 except Exception:
                     pass
 
@@ -332,17 +339,16 @@ class AMDGPUStatCollection:
             return cls([], backend="none")
 
         static_by_index = {
-            e["gpu"]: e for e in static_data.get("gpu_data", [])
+            e["gpu"]: e for e in _gpu_entries(static_data) if e.get("gpu") is not None
         }
         metric_by_index = {
-            e["gpu"]: e for e in metric_data.get("gpu_data", [])
+            e["gpu"]: e for e in _gpu_entries(metric_data) if e.get("gpu") is not None
         }
         process_by_index = {}
-        if process_data is not None:
-            for p_info in process_data:
-                idx = p_info.get("gpu")
-                if idx is not None:
-                    process_by_index[idx] = p_info.get("process_list", [])
+        for p_info in _gpu_entries(process_data):
+            idx = p_info.get("gpu")
+            if idx is not None:
+                process_by_index[idx] = p_info.get("process_list") or []
 
         gpus: List[AMDGPUStat] = []
         for idx, static in static_by_index.items():
@@ -363,7 +369,7 @@ class AMDGPUStatCollection:
 
             processes: List[ProcessInfo] = []
             for p_item in process_by_index.get(idx, []):
-                p = p_item.get("process_info", {})
+                p = p_item.get("process_info", {}) if isinstance(p_item, dict) else None
                 # Idle GPUs report the string "No running processes detected"
                 if not isinstance(p, dict):
                     continue
@@ -382,7 +388,7 @@ class AMDGPUStatCollection:
                 mem_used_mb=_mb(mem.get("used_vram")),
                 mem_total_mb=_mb(mem.get("total_vram")),
                 util_pct=_int(usage.get("gfx_activity")),
-                temp_c=_int(temp.get("edge") or temp.get("hotspot")),
+                temp_c=_first_int(temp.get("edge"), temp.get("hotspot")),
                 power_w=_float(pwr.get("socket_power")),
                 processes=processes,
                 **_extra_fields_json(static, metric),
@@ -472,8 +478,13 @@ def _extra_fields_amdsmi(handle) -> dict:
         handle, a.AmdSmiTemperatureType.HOTSPOT, a.AmdSmiTemperatureMetric.CURRENT)))
     out["temp_mem_c"] = _amdsmi_try(lambda: int(a.amdsmi_get_temp_metric(
         handle, a.AmdSmiTemperatureType.VRAM, a.AmdSmiTemperatureMetric.CURRENT)))
-    fan = _amdsmi_try(lambda: a.amdsmi_get_gpu_fan_speed(handle, 0))
-    out["fan_rpm"] = int(fan) if isinstance(fan, int) else None
+    # amdsmi_get_gpu_fan_speed is relative (0-255), not rpm.
+    rpm = _amdsmi_try(lambda: a.amdsmi_get_gpu_fan_rpms(handle, 0))
+    out["fan_rpm"] = int(rpm) if isinstance(rpm, int) and rpm >= 0 else None
+    speed = _amdsmi_try(lambda: a.amdsmi_get_gpu_fan_speed(handle, 0))
+    top = _amdsmi_try(lambda: a.amdsmi_get_gpu_fan_speed_max(handle, 0))
+    ok = isinstance(speed, int) and isinstance(top, int) and top > 0 and speed >= 0
+    out["fan_pct"] = round(speed * 100 / top) if ok else None
     power_cap = cap.get("power_cap")
     out["power_limit_w"] = round(power_cap / 1e6, 1) if isinstance(power_cap, (int, float)) and power_cap > 1000 else _float_or_none(power_cap)
     energy = _amdsmi_try(lambda: a.amdsmi_get_energy_count(handle)) or {}
@@ -497,6 +508,23 @@ def _float_or_none(v) -> Optional[float]:
         return float(v) if v is not None and v != "N/A" else None
     except (TypeError, ValueError):
         return None
+
+
+def _gpu_entries(data) -> List[dict]:
+    """The per-GPU entries of amd-smi JSON: ``{"gpu_data": [...]}`` on newer
+    releases, a bare list on ROCm 6.0-6.3. Non-dict entries are skipped."""
+    if isinstance(data, dict):
+        data = data.get("gpu_data")
+    return [e for e in data if isinstance(e, dict)] if isinstance(data, list) else []
+
+
+def _first_int(*fields) -> Optional[int]:
+    """The first field that parses; ``edge`` reads "N/A" on MI-series parts."""
+    for f in fields:
+        v = _int(f)
+        if v is not None:
+            return v
+    return None
 
 
 def _section(data: dict, key: str) -> dict:
