@@ -51,6 +51,7 @@ class History:
         self.path = path
         self._series: Dict[str, Dict[str, Deque[Sample]]] = {}
         self._lock = threading.Lock()
+        self._latest = float("-inf")  # newest sample time recorded, the reference for the window
         self._db: Optional[sqlite3.Connection] = None
         if path:
             self._db = sqlite3.connect(path, check_same_thread=False)
@@ -66,6 +67,7 @@ class History:
         t = time.time() if t is None else t
         cutoff = t - self.window
         with self._lock:
+            self._latest = max(self._latest, t)
             per_host = self._series.setdefault(host, {})
             for vendor, devs in (devices or {}).items():
                 for d in devs or []:
@@ -86,8 +88,18 @@ class History:
     def snapshot(self, host: Optional[str] = None, since: Optional[float] = None) -> dict:
         """``{"window": s, "hosts": {host: {device_key: {"t": [...], "util": [...], ...}}}}``."""
         with self._lock:
+            cutoff = self._latest - self.window
             hosts = {}
-            for h, per in self._series.items():
+            for h, per in list(self._series.items()):
+                # a host or device that stopped reporting keeps its ring; drop what fell out of the window
+                for key, ring in list(per.items()):
+                    while ring and ring[0][0] < cutoff:
+                        ring.popleft()
+                    if not ring:
+                        del per[key]
+                if not per:
+                    del self._series[h]
+                    continue
                 if host is not None and h != host:
                     continue
                 out = {}
@@ -99,18 +111,20 @@ class History:
 
     def frames(self, limit: Optional[int] = None) -> List[dict]:
         """Rows from the SQLite file, oldest first, as replay frames with a ``host`` key."""
-        if self._db is None:
-            return []
         q = "SELECT t, host, hostname, query_time, version, devices FROM frames ORDER BY t"
         if limit:
             q += f" LIMIT {int(limit)}"
-        return [{"t": t, "host": h, "hostname": hn, "query_time": qt, "xpustat_version": v, "devices": json.loads(d)}
-                for t, h, hn, qt, v, d in self._db.execute(q)]
+        with self._lock:
+            if self._db is None:
+                return []
+            return [{"t": t, "host": h, "hostname": hn, "query_time": qt, "xpustat_version": v, "devices": json.loads(d)}
+                    for t, h, hn, qt, v, d in self._db.execute(q)]
 
     def close(self) -> None:
-        if self._db is not None:
-            self._db.close()
-            self._db = None
+        with self._lock:
+            if self._db is not None:
+                self._db.close()
+                self._db = None
 
 
 def read_sqlite_frames(path: str) -> List[dict]:

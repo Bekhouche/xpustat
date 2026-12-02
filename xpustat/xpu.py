@@ -318,8 +318,10 @@ def register_backend(name: str, collection_cls) -> None:
         [project.entry-points."xpustat.backends"]
         acme = "xpustat_acme:AcmeStatCollection"
     """
-    if name in _BUILTIN_KEYS:
+    if name in _BUILTIN_KEYS or name == "cpu":
         raise ValueError(f"{name!r} is a built-in backend")
+    if hasattr(XPUStatCollection, name):  # to_dict, all_devices, ... would shadow the collection
+        raise ValueError(f"{name!r} is reserved")
     if not (name.isidentifier() and name.islower()):
         raise ValueError("backend name must be a lowercase identifier")
     _PLUGIN_BACKENDS[name] = collection_cls
