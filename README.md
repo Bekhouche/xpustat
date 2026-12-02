@@ -25,7 +25,7 @@ Here **XPU** means any accelerator (GPU, NPU, TPU or AI chip), not Intel's XPU l
 | 🔲 Untested | Moore Threads | MTT GPU | `mthreads-gmi` | `moorethreads` |
 | ✅ Tested | Apple | Apple M5 (10-core GPU) | IOKit (built into macOS) | `apple` |
 | 🔲 Untested | AWS | Neuron (Inferentia / Trainium) | `neuron-ls` | `neuron` |
-| 🔲 Untested | Google | Cloud TPU (v4 – v6e) | `tpu-info` | `tpu` |
+| ✅ Tested | Google | Cloud TPU v5e (other generations untested) | `tpu_info` / `tpu-info` | `tpu` |
 | ✅ Tested | Tenstorrent | Blackhole p300c (Wormhole untested) | `tt-smi` | `tenstorrent` |
 | 🔲 Untested | NVIDIA | Jetson Nano / Xavier / Orin | `tegrastats` | `jetson` |
 | 🔲 Untested | Rebellions | ATOM / REBEL | `rbln-stat --json` | `rebellions` |
