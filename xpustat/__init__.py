@@ -46,7 +46,7 @@ Quick start::
     print(xpustat.to_prometheus(stats))
 """
 
-__version__ = "0.7.0"
+__version__ = "0.7.1"
 __version_tuple__ = tuple(int(x) for x in __version__.split("."))
 
 from ._process import ProcessInfo
