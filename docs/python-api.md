@@ -77,7 +77,7 @@ Every device object has these, whatever the vendor. They are provided by `Device
 | `gpu_mem_mb` | device memory used by that process, `None` when not reported |
 | `sm_pct`, `mem_pct`, `enc_pct`, `dec_pct` | the process's own compute, memory-bandwidth, encoder and decoder utilization; NVIDIA only, `None` elsewhere |
 | `cmdline` | full command line when readable |
-| `rss_mb`, `cpu_pct` | host resident memory and CPU usage of the process; `cpu_pct` is measured since the previous query in the same Python process, so the first reading is 0 |
+| `rss_mb`, `cpu_pct` | host resident memory and CPU usage of the process; `cpu_pct` is measured since the previous query in the same Python process, so the first reading for a process is `None` |
 | `container` | `docker:<12 hex>`, `containerd:<id>`, `podman:<id>`, `pod:<uid>` or `slurm:<jobid>` from the process's cgroup; `None` on the bare host or outside Linux |
 
 ### Vendor-specific fields
@@ -89,8 +89,8 @@ The index attribute is the first entry of each row. These are the keys of `to_di
 | nvidia | `NvidiaGPUStat` | `gpu_index`, `uuid`, `cuda_cc`, `util_pct`, `temp_c`, `power_w`, `power_limit_w`, `fan_pct`, `clock_sm_mhz`, `clock_mem_mhz`, `clock_max_sm_mhz`, `enc_pct`, `dec_pct`, `ecc_uncorrected`, `ecc_corrected`, `pstate`, `throttle_reasons` (`idle`, `app_clocks`, `power_cap`, `hw_slowdown`, `sync_boost`, `sw_thermal`, `hw_thermal`, `hw_power_brake`, `display_clocks`), `throttled`, `healthy`, `energy_j` (NVML only), `pcie_gen`, `pcie_width`, `mig_instances` (list of `MIGInstanceStat`: `parent_index`, `uuid`, `gpu_instance_id`, `compute_instance_id`, `profile`, memory, processes; full data on the NVML path, inventory only from `nvidia-smi -L`) |
 | jetson | `JetsonGPUStat` | `gpu_index`, `util_pct`, `temp_c`, `power_w`, `power_rail`, `unified_memory` (always true: RAM is shared with the CPU), `engines` (NVENC, NVDEC, NVJPG, DLA, PVA, EMC: frequency, `off`, or load percent), `power_mode` from `nvpmodel` |
 | rebellions | `RebellionsNPUStat` | `npu_index`, `uuid`, `device_node`, `bus_id`, `fw_version`, `location`, `util_pct`, `temp_c`, `power_w`, `pstate`, `status`, `healthy`; processes from `contexts` with their allocation and utilization |
-| furiosa | `FuriosaNPUStat` | `npu_index`, `arch`, `uuid`, `serial`, `firmware`, `bus_id`, `util_pct` (mean over processing elements), `pe_util_pct`, `temp_c`, `power_w`, `clock_mhz`, `governor`, `liveness`, `healthy` |
-| cpu | `CPUStat` | `cpu_index`, `arch`, `cores_physical`, `cores_logical`, `core_layout` (`4P+6E` on Apple Silicon), `sockets`, `numa_nodes`, `freq_mhz`, `freq_max_mhz`, `util_pct`, `per_core_pct`, `load_avg`, `swap_used_mb`, `swap_total_mb`, `temp_c` (Linux sensors), `power_w` (Linux RAPL when readable), `cgroup_cpu_limit`, `cgroup_mem_limit_mb`. Memory is system RAM; `mem_free_mb` is the available figure. Processes are the top five by resident memory, RSS in `gpu_mem_mb`. `torch_device` is `cpu`, `ray_resource` `CPU`, `k8s_resource` `cpu`. |
+| furiosa | `FuriosaNPUStat` | `npu_index`, `arch`, `uuid`, `serial`, `firmware`, `bus_id`, `util_pct` (mean over processing elements), `pe_util_pct` (list, one value per processing element), `temp_c`, `power_w`, `clock_mhz`, `governor`, `liveness`, `healthy` |
+| cpu | `CPUStat` | `cpu_index`, `arch`, `cores_physical`, `cores_logical`, `core_layout` (`4P+6E` on Apple Silicon), `sockets`, `numa_nodes`, `freq_mhz`, `freq_max_mhz`, `util_pct`, `per_core_pct` (`None` when unreadable), `load_avg`, `swap_used_mb`, `swap_total_mb`, `temp_c` (Linux sensors), `power_w` (Linux RAPL when readable), `cgroup_cpu_limit`, `cgroup_mem_limit_mb`. Memory is system RAM; `mem_free_mb` is the available figure. Processes are the top five by resident memory, RSS in `gpu_mem_mb`. `torch_device` is `cpu`, `ray_resource` `CPU`, `k8s_resource` `cpu`. |
 | amd | `AMDGPUStat` | `gpu_index`, `gfx_target`, `util_pct`, `temp_c`, `power_w`, `power_limit_w`, `fan_pct`, `fan_rpm`, `clock_gfx_mhz`, `clock_max_gfx_mhz`, `clock_mem_mhz`, `mem_util_pct`, `temp_hotspot_c`, `temp_mem_c`, `ecc_uncorrected`, `ecc_corrected`, `throttled`, `healthy`, `perf_level`, `energy_j` (MI series), `pcie_gen`, `pcie_width`, `bdf` |
 | gaudi | `GaudiAIPStat` | `aip_index` |
 | intel | `IntelGPUStat` | `device_id` |
@@ -183,7 +183,7 @@ L.Trainer(callbacks=[LightningCallback(sinks=["wandb"], every_n_batches=50)])
 model.fit(x, y, callbacks=[KerasCallback(sinks=["print"])])
 ```
 
-Each callback samples the devices on a timer and writes the flat metrics at the framework's logging points: `on_log` for transformers (plus a `xpustat/summary/...` block at the end), every *n* batches for Lightning (through `trainer.logger` when no sinks are given) and Keras (also into `logs` at epoch end). Sinks: `"tensorboard"` or `"tensorboard:DIR"`, `"wandb"`, `"mlflow"`, `"print"`, a `SummaryWriter`, or any callable `(metrics, step)`. The frameworks are imported only when a callback is constructed, and a failing sink never raises into the training loop. `xpustat.callbacks.MetricLogger` is the piece underneath for any other loop.
+Each callback samples the devices on a timer and writes the flat metrics at the framework's logging points: `on_log` for transformers (plus a `xpustat/summary/...` block at the end), every *n* batches for Lightning (through `trainer.logger` when no sinks are given) and Keras (also into `logs` at epoch end); `every_n_batches` below 1 raises `ValueError` when the callback is built. Sinks: `"tensorboard"` or `"tensorboard:DIR"`, `"wandb"`, `"mlflow"`, `"print"`, a `SummaryWriter`, or any callable `(metrics, step)`. The frameworks are imported only when a callback is constructed, and a failing sink never raises into the training loop. `xpustat.callbacks.MetricLogger` is the piece underneath for any other loop.
 
 ## Alerts
 
@@ -193,11 +193,11 @@ for a in alerts:
     print(a.level, a.host, a.vendor, a.index, a.message)
 ```
 
-`xpustat.evaluate_alerts(hosts, thresholds)` takes a `/cluster` host list. `xpustat.alerts.Notifier(url, cooldown=1800).notify(alerts)` POSTs the new ones to a webhook. `xpustat.alerts.format_alerts(alerts)` is the `--check` text.
+`xpustat.evaluate_alerts(hosts, thresholds)` takes a `/cluster` host list. `xpustat.alerts.Notifier(url, cooldown=1800).notify(alerts)` POSTs the new ones to a webhook. An alert is re-sent after the cooldown, or at once when its level rises from warning to critical; an alert that clears and returns within the cooldown is not re-sent, and one whose POST failed is tried again on the next call. `xpustat.alerts.format_alerts(alerts)` is the `--check` text.
 
 ## Cluster helpers
 
-`xpustat.pick_remote(hosts, n=2, vendor="nvidia", by="mem_free", min_free_mb=0)` ranks every device of every reachable host in a `/cluster` host list (from `xpustat.ui.ClusterCollector.hosts()`, `xpustat.remote.query_ssh` or a `--hosts`/`--ssh --json` output) and returns dicts with `host`, `hostname`, `vendor`, `index`, `name`, memory, `torch_device` and the single-device `env` assignment. `xpustat.to_prometheus_hosts(hosts)` renders the same list as Prometheus text with a `host` label.
+`xpustat.pick_remote(hosts, n=2, vendor="nvidia", by="mem_free", min_free_mb=0)` ranks every device of every reachable host in a `/cluster` host list (from `xpustat.ui.ClusterCollector.hosts()`, `xpustat.remote.query_ssh` or a `--hosts`/`--ssh --json` output) and returns dicts with `host`, `hostname`, `vendor`, `index`, `name`, memory, `torch_device` and the single-device `env` assignment (the card index for Huawei and Cambricon, whose `index` is `card:chip`; the NeuronCore ids for Neuron). `xpustat.to_prometheus_hosts(hosts)` renders the same list as Prometheus text with a `host` label.
 
 ## JSON Schema
 

@@ -20,6 +20,7 @@ watts; utilization as ``_percent`` to match dcgm-exporter).
 
 from __future__ import annotations
 
+import socket
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, List, Optional, Tuple
@@ -120,17 +121,28 @@ def to_prometheus_hosts(hosts: List[dict]) -> str:
     """
     Render a ``/cluster`` host list (``to_dict()`` payloads) with a ``host`` label
     on every sample, plus ``xpustat_host_up{host} 0|1`` and ``xpustat_host_stale``.
-    Hosts that are down contribute only the ``up`` sample.
+    Hosts that are down contribute only the ``up`` sample; a stale host has
+    ``up`` 0 and ``stale`` 1 and still exports its last good snapshot. The
+    ``host`` label is the hostname; when two entries share a hostname, the
+    later ones are labelled with their address (``host`` key) instead, so no
+    series is emitted twice.
     """
     from ._process import ProcessInfo
     samples: Dict[str, List[str]] = {name: [] for name, _, _ in _METRICS + _HOST_METRICS}
     vendor_counts: Dict[str, int] = {}
     up_lines: List[str] = []
     stale_lines: List[str] = []
+    used = set()
     for h in hosts:
         label = h.get("hostname") or h.get("host") or "?"
+        if label in used:  # same hostname twice (two addresses of one machine, or a copied image)
+            alt = label = str(h.get("host") or label)
+            n = 2
+            while label in used:
+                label, n = f"{alt}#{n}", n + 1
+        used.add(label)
         down = bool(h.get("error")) and not h.get("stale")
-        up_lines.append(f'xpustat_host_up{{host="{_escape(label)}"}} {0 if down else 1}')
+        up_lines.append(f'xpustat_host_up{{host="{_escape(label)}"}} {0 if h.get("error") else 1}')
         stale_lines.append(f'xpustat_host_stale{{host="{_escape(label)}"}} {1 if h.get("stale") else 0}')
         if down:
             continue
@@ -148,7 +160,7 @@ def to_prometheus_hosts(hosts: List[dict]) -> str:
 
 
 _HOST_METRICS = [
-    ("xpustat_host_up", "gauge", "1 when the host answered the last poll, 0 when it is down."),
+    ("xpustat_host_up", "gauge", "1 when the host answered the last poll, 0 when it is down or stale."),
     ("xpustat_host_stale", "gauge", "1 when the host's values are its last good snapshot."),
 ]
 
@@ -172,9 +184,11 @@ class _DictDevice:
         self.torch_device = f"{dtype}:{self.index_label}" if dtype and dtype not in ("mps", "cpu") else (dtype or "")
         self.processes = [proc_cls(**{k: p.get(k) for k in proc_cls.__slots__}) for p in d.get("processes") or [] if isinstance(p, dict)]
         self.mig_instances = [_DictDevice(vendor, m, proc_cls) for m in d.get("mig_instances") or [] if isinstance(m, dict)]
-        if "mig_index" in d or "profile" in d:
-            self.index_label = d.get("uuid") or f"{d.get('mig_index')}"
-            self.torch_device = ""  # a MIG instance is addressed by UUID, not by index
+        if "parent_index" in d and "gpu_instance_id" in d:  # a MIG instance, labelled as the local exporter does
+            gi, ci = d.get("gpu_instance_id"), d.get("compute_instance_id")
+            self.index_label = f"{d['parent_index']}/{'?' if gi is None else gi}.{'?' if ci is None else ci}"
+            self.name = f"MIG {d['profile']}" if d.get("profile") else "MIG instance"
+            self.torch_device = None  # a MIG instance is addressed by UUID, not by index
 
     def __getattr__(self, name):
         return self._d.get(name)
@@ -299,6 +313,15 @@ class _Handler(BaseHTTPRequestHandler):
         return
 
 
+class _ThreadingHTTPServerV6(ThreadingHTTPServer):
+    address_family = socket.AF_INET6
+
+
+def _server_class(host: str):
+    """An IPv6 server for ``::`` and other IPv6 addresses, IPv4 otherwise."""
+    return _ThreadingHTTPServerV6 if ":" in host else ThreadingHTTPServer
+
+
 def serve(port: int = 9400, host: str = "0.0.0.0", query=None, max_age: float = 0.0,
           include_cpu: bool = False) -> None:
     """
@@ -319,8 +342,8 @@ def serve(port: int = 9400, host: str = "0.0.0.0", query=None, max_age: float = 
         query = lambda: query_all(max_age=max_age if max_age > 0 else None, include_cpu=include_cpu)
 
     handler = type("XPUStatHandler", (_Handler,), {"query": staticmethod(query)})
-    server = ThreadingHTTPServer((host, port), handler)
-    sys.stderr.write(f"xpustat: serving Prometheus metrics on http://{host}:{port}/metrics\n")
+    server = _server_class(host)((host, port), handler)
+    sys.stderr.write(f"xpustat: serving Prometheus metrics on http://{f'[{host}]' if ':' in host else host}:{port}/metrics\n")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

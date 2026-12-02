@@ -15,7 +15,7 @@ import json
 import threading
 import time
 import urllib.request
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 
 class Thresholds:
@@ -103,15 +103,24 @@ def format_alerts(alerts: List[Alert]) -> str:
     return "\n".join(lines)
 
 
+_LEVELS = {"warning": 1, "critical": 2}
+
+
 class Notifier:
-    """POST new alerts (by key) to a webhook; a key is re-sent after ``cooldown`` seconds."""
+    """
+    POST new alerts (by key) to a webhook. A key is re-sent after ``cooldown``
+    seconds, or at once when its level rises (warning to critical). A key that
+    clears and comes back within the cooldown is not re-sent, so a value
+    flapping around a threshold does not flood the hook; a failed POST is
+    retried on the next call.
+    """
 
     def __init__(self, url: Optional[str], cooldown: float = 1800.0, timeout: float = 5.0,
                  sender=None) -> None:
         self.url = url
         self.cooldown = cooldown
         self.timeout = timeout
-        self._seen: Dict[str, float] = {}
+        self._seen: Dict[str, Tuple[float, int]] = {}  # key -> (last sent, level rank)
         self._lock = threading.Lock()
         self._send = sender or self._post
         self.sent = 0
@@ -121,17 +130,19 @@ class Notifier:
         """Send the alerts not sent within the cooldown; return those sent."""
         now = time.time()
         fresh: List[Alert] = []
+        before: Dict[str, Optional[Tuple[float, int]]] = {}  # key -> entry to restore if the POST fails
         with self._lock:
             for a in alerts:
                 last = self._seen.get(a.key)
-                if last is None or now - last >= self.cooldown:
-                    self._seen[a.key] = now
+                rank = _LEVELS.get(a.level, 0)
+                if a.key not in before and (last is None or now - last[0] >= self.cooldown or rank > last[1]):
+                    before[a.key] = last
+                    self._seen[a.key] = (now, rank)
                     fresh.append(a)
-            # forget keys no longer alerting so a repeat after recovery is sent again
+            # forget a cleared key only once its cooldown is over
             active = {a.key for a in alerts}
-            for k in list(self._seen):
-                if k not in active:
-                    del self._seen[k]
+            for k in [k for k, (t, _) in self._seen.items() if k not in active and now - t >= self.cooldown]:
+                del self._seen[k]
         if fresh and self.url:
             payload = {"source": source, "time": now, "alerts": [a.to_dict() for a in fresh],
                        "text": format_alerts(fresh)}
@@ -141,6 +152,15 @@ class Notifier:
                 self.last_error = None
             except Exception as exc:
                 self.last_error = f"{type(exc).__name__}: {exc}"
+                with self._lock:  # not delivered: let the next call try again
+                    for k, prev in before.items():
+                        if self._seen.get(k, (None,))[0] != now:
+                            continue  # a later call has sent it since
+                        if prev is None:
+                            del self._seen[k]
+                        else:
+                            self._seen[k] = prev
+                return []
         return fresh
 
     def _post(self, url: str, payload: dict) -> None:
