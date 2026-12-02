@@ -29,7 +29,7 @@ One test is macOS-only (it compares the IOKit and `ioreg` paths on the same mach
 python vendor_devices_tests/test_amd.py
 ```
 
-If a backend marked untested in [Backends](backends.md) produces correct output on your hardware, open a hardware report with the script output, the vendor tool version and the device name, so the status can be updated.
+If a backend marked untested in [Backends](backends.md) produces correct output on your hardware, open a hardware report with the script output, the vendor tool version and the device name, so the status can be updated. Attach the zip from `xpustat --capture` as well, after reading it: the raw tool output becomes the fixture of a parser test, so the backend stays correct after later changes.
 
 ## Adding a backend
 

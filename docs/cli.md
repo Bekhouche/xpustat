@@ -8,7 +8,7 @@ xpustat [-h] [-u] [-p] [-c] [-a] [-e] [-t] [-P] [-A] [-i [INTERVAL]] [-n N]
         [--ui] [--port PORT] [--host ADDR] [--hosts-file FILE] [--no-local] [--no-stream]
         [--history DURATION] [--history-file FILE] [--alert-url URL] [--alert-cooldown SECS]
         [--check] [--max-temp C] [--no-alert-throttle] [--meta] [--schema]
-        [--serve-prometheus PORT] [--cache-ttl SECS] [--doctor]
+        [--serve-prometheus PORT] [--cache-ttl SECS] [--doctor] [--capture [DIR]]
         [--hosts URL ...] [--ssh HOST ...] [--ssh-command CMD] [--timeout SECS]
         [--record FILE] [--replay FILE] [--version]
 ```
@@ -115,6 +115,18 @@ Devices already hidden by the variable are never picked. The command exits 1 whe
 ### Diagnostics
 
 `xpustat --doctor` prints one block per backend: the executables looked for and where they were found, what a version probe answered, whether the native binding imports (and why not), the visible-devices variables set, how many devices `new_query()` returned, how long it took, and any error. `--doctor --json` gives the same as data. On Linux it also says whether the RAPL energy counter is readable.
+
+`xpustat --capture [DIR]` saves what a hardware report needs. It runs the doctor checks while recording every command a backend runs, and writes to `DIR` (default `xpustat-capture-<time>`) and `DIR.zip`:
+
+| File | Content |
+|---|---|
+| `commands/NN-<tool>.txt` | one per command: arguments, exit code, time, stdout, stderr |
+| `manifest.json` | the list of commands with exit codes and times |
+| `parsed.json` | what xpustat made of it, as `--json --meta` |
+| `doctor.txt` | the `--doctor` report |
+| `platform.json` | xpustat, Python and psutil versions, OS, kernel driver version files |
+
+Where a native binding answered (`pynvml`, `amdsmi`), the `nvidia-smi` or `amd-smi` fallback runs as well, so its text is in the capture. The hostname and the login name are replaced with `<host>` and `<user>`; in `parsed.json` process owners become `user1`, `user2`, … and each process keeps only its command name. Tool output can still name other processes, paths or serial numbers, so read the files before attaching the zip to an issue.
 
 ### Health check
 

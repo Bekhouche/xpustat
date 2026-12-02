@@ -818,6 +818,18 @@ def _run_record(args, include_cpu: bool) -> None:
     sys.stderr.write("\n")
 
 
+def _run_capture(args) -> None:
+    import json
+    from .capture import capture
+    sys.stderr.write("xpustat: querying every backend and recording the vendor tools...\n")
+    path = capture(args.capture or None)
+    with open(os.path.join(path, "manifest.json"), encoding="utf-8") as f:
+        n = len(json.load(f))
+    print(f"wrote {path}/ ({n} command(s) recorded) and {path.rstrip(os.sep + '/')}.zip")
+    print("Hostname and login name are replaced, process owners are numbered and command lines cut to the command name.")
+    print("Tool output can still name processes, paths or serial numbers: read the files before you post them.")
+
+
 def _run_replay(args) -> None:
     import json
     if not os.path.isfile(args.replay):  # sqlite3.connect would create an empty file
@@ -996,6 +1008,7 @@ def main() -> None:
             "  xpustat -f nvidia amd        # show only NVIDIA and AMD\n"
             "  xpustat --json               # raw JSON\n"
             "  export $(xpustat --select 2) # restrict a job to the 2 freest devices\n"
+            "  xpustat --capture            # raw vendor-tool output + parsed JSON in a .zip, for a hardware report\n"
             "  xpustat --doctor             # why is a vendor missing? tools, bindings, env, errors\n"
             "  xpustat --hosts http://n1:9400 http://n2:9400   # cluster view over exporters\n"
             "  xpustat --ssh n1 n2 -a       # agentless cluster view over ssh\n"
@@ -1070,6 +1083,9 @@ def main() -> None:
 
     parser.add_argument("--doctor",  action="store_true",
                         help="Explain each backend: tool found, probe result, native binding, env vars, devices, errors.")
+    parser.add_argument("--capture", metavar="DIR", nargs="?", const="", default=None,
+                        help="Save the raw output of every vendor tool, the parsed result and the doctor report "
+                             "to DIR (default xpustat-capture-<time>) and a .zip of it, for a hardware report.")
     parser.add_argument("--json",    action="store_true",
                         help="Print raw JSON; with -i, one compact JSON line per refresh (streaming).")
     parser.add_argument("--meta", action="store_true",
@@ -1155,6 +1171,10 @@ def main() -> None:
 
     if args.record:
         _run_record(args, include_cpu)
+        return
+
+    if args.capture is not None:
+        _run_capture(args)
         return
 
     if args.doctor:
