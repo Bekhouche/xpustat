@@ -1,5 +1,4 @@
 import pytest
-import datetime
 import json
 from xpustat import xpu
 from xpustat.xpu import XPUStatCollection
@@ -65,7 +64,7 @@ def test_xpustat_collection_to_json():
 def test_query_all(monkeypatch):
     # Mocking new_query on all collections to return empty for testing
     for name, cls in xpu._BACKENDS:
-        monkeypatch.setattr(cls, "new_query", lambda: cls([]))
+        monkeypatch.setattr(cls, "new_query", lambda cls=cls: cls([]))
         
     col = xpu.query_all(parallel=False)
     assert isinstance(col, XPUStatCollection)

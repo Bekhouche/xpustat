@@ -1,4 +1,3 @@
-import pytest
 from unittest.mock import patch, MagicMock
 from xpustat._process import ProcessInfo, enrich_process
 import psutil
@@ -53,7 +52,7 @@ def test_enrich_process_no_process(mock_process_cls):
 # container attribution and host details
 # ---------------------------------------------------------------------------
 
-from xpustat._process import parse_cgroup, host_details, enrich_full, ProcessInfo
+from xpustat._process import parse_cgroup, host_details, enrich_full
 
 
 def test_parse_cgroup_variants():

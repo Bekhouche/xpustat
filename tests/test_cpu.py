@@ -1,7 +1,6 @@
 import json
 import sys
 
-import pytest
 
 import xpustat
 from xpustat import cpu as cpu_mod

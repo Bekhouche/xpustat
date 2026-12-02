@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "xpustat"
 version = "0.7.0"
-description = "A unified stat tool for NVIDIA, AMD, Intel, Huawei, Hygon, Cambricon, Moore Threads, Apple Silicon, AWS Neuron, Google TPU and Tenstorrent accelerators"
+description = "A unified stat tool for NVIDIA, AMD, Intel, Huawei, Hygon, Cambricon, Moore Threads, Apple Silicon, AWS Neuron, Google TPU, Tenstorrent, NVIDIA Jetson, Rebellions and FuriosaAI accelerators"
 readme = "README.md"
 authors = [
     { name = "Salah Eddine Bekhouche", email = "bekhouchesalah@gmail.com" },
@@ -13,7 +13,7 @@ authors = [
 license = { text = "MIT" }
 requires-python = ">=3.9"
 dependencies = ["psutil>=5.9"]
-keywords = ["gpu", "npu", "accelerator", "monitoring", "nvidia", "amd", "intel", "huawei", "ascend", "apple", "macos", "metal", "neuron", "trainium", "tpu", "tenstorrent", "prometheus", "pytorch"]
+keywords = ["gpu", "npu", "accelerator", "monitoring", "nvidia", "amd", "intel", "gaudi", "huawei", "ascend", "hygon", "dcu", "cambricon", "mlu", "moore-threads", "apple", "macos", "metal", "neuron", "trainium", "inferentia", "tpu", "tenstorrent", "jetson", "rebellions", "furiosa", "prometheus", "pytorch"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
@@ -47,3 +47,12 @@ Changelog = "https://github.com/Bekhouche/xpustat/releases"
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["xpustat*"]
+
+[tool.ruff]
+target-version = "py39"
+line-length = 120
+
+[tool.ruff.lint]
+# syntax errors and pyflakes only (unused imports and variables, undefined names); the compact
+# one-line style the code uses on purpose is not linted
+select = ["E9", "F"]

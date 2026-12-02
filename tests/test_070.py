@@ -3,11 +3,7 @@ import json
 import os
 import subprocess
 import sys
-import tempfile
-import threading
 import time
-import urllib.request
-from http.server import ThreadingHTTPServer
 
 import pytest
 
@@ -123,6 +119,7 @@ def test_metric_logger_sinks():
     lg.start()
     m = lg.log(7, extra={"loss": 0.5})
     lg.stop()
+    assert m["loss"] == 0.5 and m["xpustat/nvidia/0/mem_used_mb"] == 1024
     assert logged[0][0] == 7 and logged[0][1]["loss"] == 0.5 and logged[0][1]["xpustat/nvidia/0/mem_used_mb"] == 1024
     assert ("xpustat/nvidia/0/mem_used_mb", 1024, 7) in writer_calls and lg.logged == 1
     with pytest.raises(ValueError):
@@ -180,7 +177,6 @@ def _instantiate(cls):
 
 def test_schema_matches_every_vendor_to_dict():
     from xpustat import xpu
-    classes = {"cpu": xpu.CPUStatCollection}
     for key, col in list(xpu._BACKENDS) + [("cpu", xpu.CPUStatCollection)]:
         mod = sys.modules[col.__module__]
         stat_cls = [v for n, v in vars(mod).items() if n.endswith("Stat") and isinstance(v, type) and not n.startswith("MIG")]

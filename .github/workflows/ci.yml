@@ -45,7 +45,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install --upgrade pip build twine mkdocs
+      - run: python -m pip install --upgrade pip build twine mkdocs ruff
+        # lint inside this job, not a new one: the main ruleset requires these job names
+      - run: python -m ruff check xpustat tests vendor_devices_tests
       - run: python -m build
       - run: python -m twine check dist/*
       - run: python -m mkdocs build --strict

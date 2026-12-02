@@ -558,7 +558,6 @@ def print_xpustat(
 
 def _frame_lines(devices: dict, host: str, args, width: int = 0) -> List[str]:
     """Render a ``to_dict()`` payload (local or remote) as table lines with a host prefix."""
-    from .xpu import XPUStatCollection
     lines: List[str] = []
     show_all = args.show_all
     tag_w = max(width, len(host))
