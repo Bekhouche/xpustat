@@ -114,11 +114,12 @@ K8S_RESOURCE: Dict[str, Optional[str]] = {
 # Visible devices
 # ---------------------------------------------------------------------------
 
-def _parse_id_list(raw: str, uuids: Optional[Mapping[str, int]] = None) -> List[int]:
+def _parse_id_list(raw: str, uuids: Optional[Mapping[str, int]] = None, keep_unknown: bool = False) -> List[int]:
     """
     Parse ``"0,2"``, ``"0-3"`` (Neuron ranges), ``"0.1"`` (Level Zero
     ``device.subdevice``) and UUID entries into a list of ints.
-    Unknown entries are skipped, as the runtimes do.
+    Unknown entries are skipped, as the runtimes do; with *keep_unknown* they
+    hold their place as ``-1`` (an entry that may name a device not passed in).
     """
     out: List[int] = []
     for item in raw.split(","):
@@ -140,6 +141,8 @@ def _parse_id_list(raw: str, uuids: Optional[Mapping[str, int]] = None) -> List[
             continue
         if uuids and item in uuids:
             out.append(uuids[item])
+        elif keep_unknown:
+            out.append(-1)
     return out
 
 
@@ -147,6 +150,7 @@ def visible_indices(
     vendor: str,
     env: Optional[Mapping[str, str]] = None,
     uuids: Optional[Mapping[str, int]] = None,
+    _keep_unknown: bool = False,
 ) -> Optional[List[int]]:
     """
     Return the ordered list of ids the framework can see, or ``None`` when no
@@ -172,7 +176,7 @@ def visible_indices(
         raw = env[var].strip()
         if raw == "":
             return []
-        return _parse_id_list(raw, uuids)
+        return _parse_id_list(raw, uuids, _keep_unknown)
     return None
 
 
@@ -202,12 +206,14 @@ def framework_index(
     applying the vendor's visible-devices environment variable.
 
     Returns ``None`` when the device is hidden by that variable.
-    ``siblings`` lets UUID entries resolve and is needed for vendors whose
-    variable lists sub-units (Neuron cores); pass the vendor collection.
+    ``siblings`` lets the other devices' UUID entries resolve and is needed
+    for vendors whose variable lists sub-units (Neuron cores); pass the
+    vendor collection. *dev*'s own UUID always resolves.
     """
     vendor = getattr(dev, "vendor", "unknown")
     sib = list(siblings) if siblings is not None else None
-    vis = visible_indices(vendor, env, _uuid_map(sib) if sib else None)
+    # dev itself always resolves by UUID; without siblings, other UUIDs keep their place
+    vis = visible_indices(vendor, env, _uuid_map((sib or []) + [dev]), _keep_unknown=sib is None)
     phys = dev.device_index
     if vis is None:
         return phys
@@ -401,6 +407,9 @@ def pick_device(
         min_free_mb:  skip devices with less free memory than this.
         env:          environment mapping override (for tests).
 
+    The host CPU (``query_all(include_cpu=True)``) is returned only when no
+    accelerator qualifies, or when asked for with ``vendor="cpu"``.
+
     Example::
 
         dev = xpustat.pick_device()[0]
@@ -417,6 +426,7 @@ def pick_device(
         vendors = [vendor] if isinstance(vendor, str) else list(vendor)
 
     candidates: List[Any] = []
+    host_cpu: List[Any] = []
     for v in stats.to_dict().keys():
         if vendors is not None and v not in vendors:
             continue
@@ -426,7 +436,9 @@ def pick_device(
                 continue
             if d.mem_free_mb < min_free_mb:
                 continue
-            candidates.append(d)
+            (host_cpu if v == "cpu" and vendors is None else candidates).append(d)
+    # host RAM would outrank every accelerator on mem_free: the CPU is only the fallback
+    candidates = candidates or host_cpu
 
     key = _SORT_KEYS[by]
     # Stable tie-break on physical index so results are deterministic.
@@ -476,13 +488,17 @@ def pick_remote(hosts: Sequence[dict], n: int = 1, vendor: Union[str, Sequence[s
                 if free < min_free_mb:
                     continue
                 idx = _index_label_from_dict(v, d)
+                # the framework and the env variable take the primary index only (npu_id, not npu_id:chip_id)
+                primary = str(d["npu_id"] if "npu_id" in d else d["card_id"]) if ("npu_id" in d or "card_id" in d) else idx
                 util = d.get("util_pct", d.get("ai_core_pct"))
                 dtype = TORCH_DEVICE_TYPE.get(v)
-                torch = f"{dtype}:{idx}" if dtype and dtype not in ("mps", "cpu") else (dtype or "")
+                torch = f"{dtype}:{primary}" if dtype and dtype not in ("mps", "cpu") else (dtype or "")
                 env_vars = VISIBLE_DEVICES_ENV.get(v, ())
+                ids = d.get("neuroncore_ids") if v == "neuron" else None
+                value = ",".join(str(i) for i in ids) if ids else primary  # Neuron lists NeuronCores, as visible_devices_env does
                 out.append({"host": h.get("host"), "hostname": label, "vendor": v, "index": idx, "name": d.get("name"),
                             "mem_free_mb": free, "mem_used_mb": used, "mem_total_mb": total, "util_pct": util,
-                            "torch_device": torch, "env": {env_vars[0]: str(idx)} if env_vars else {}})
+                            "torch_device": torch, "env": {env_vars[0]: value} if env_vars else {}})
     keys = {
         "mem_free": lambda r: -r["mem_free_mb"],
         "mem_used": lambda r: r["mem_used_mb"],
