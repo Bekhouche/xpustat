@@ -25,11 +25,11 @@ text = xpustat.to_prometheus(xpustat.query_all())   # the exposition text
 xpustat.prometheus.serve(port=9400, host="0.0.0.0")  # blocks
 ```
 
-`serve` accepts a `query` callable for embedding in a larger exporter.
+`serve` accepts a `query` callable for embedding in a larger exporter. An IPv6 `host` such as `::` binds an IPv6 socket.
 
 ## One scrape for a cluster
 
-`xpustat --ui --ssh node1 node2 ...` (or `--hosts`, `--hosts-file`) exports every host on its `/metrics` with a `host` label on each sample, plus `xpustat_host_up{host}` and `xpustat_host_stale{host}`. The collector polls the hosts on its own timer, so Prometheus scrapes one target and the nodes need only xpustat and ssh access. `deploy/grafana-dashboard.json` uses that `host` label.
+`xpustat --ui --ssh node1 node2 ...` (or `--hosts`, `--hosts-file`) exports every host on its `/metrics` with a `host` label on each sample, plus `xpustat_host_up{host}` and `xpustat_host_stale{host}`. `xpustat_host_up` is 0 for a host whose last poll failed, stale or not; a stale host still exports its last good snapshot, with `xpustat_host_stale` 1. When two entries report the same hostname, the later ones are labelled with the address they were reached at, so no series is exported twice. The collector polls the hosts on its own timer, so Prometheus scrapes one target and the nodes need only xpustat and ssh access. `deploy/grafana-dashboard.json` uses that `host` label.
 
 ## Scrape configuration
 
@@ -43,7 +43,7 @@ scrape_configs:
 
 ## Metrics
 
-All metrics are gauges. The device labels are `vendor`, `index` and `name`; `index` is the display index, `0:1` for vendors addressed as card:chip. MIG instances are exported as devices of their own with `index` of the form `parent/gi.ci` and their `MIG-` UUID in `xpustat_device_info`; `xpustat_scrape_devices` counts parent GPUs only.
+All metrics are gauges. The device labels are `vendor`, `index` and `name`; `index` is the display index, `0:1` for vendors addressed as card:chip. MIG instances are exported as devices of their own with `index` of the form `parent/gi.ci`, `name` of the form `MIG 1g.10gb` and their `MIG-` UUID in `xpustat_device_info`, by the local and the cluster exporter alike; `xpustat_scrape_devices` counts parent GPUs only.
 
 | Metric | Labels | Meaning |
 |---|---|---|
