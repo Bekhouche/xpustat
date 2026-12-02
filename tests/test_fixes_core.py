@@ -157,7 +157,8 @@ def test_notifier_cooldown_survives_flapping_and_escalation_is_sent():
     assert n.notify([crit]) == [crit]                          # level rose: sent at once
     assert n.notify([crit]) == [] and n.notify([warn]) == []
     assert len(sent) == 2
-    n._seen["k"] = (time.time() - 200, 2)                      # cooldown over
+    assert n.notify([]) == [] and "k" in n._seen               # cleared, not yet for the grace period
+    n._cleared["k"] -= n.grace                                 # clear for the whole grace period
     assert n.notify([]) == [] and "k" not in n._seen and n.notify([warn]) == [warn]
 
 
