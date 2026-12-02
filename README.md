@@ -113,6 +113,7 @@ xpustat --no-color           # plain text, no ANSI codes
 xpustat --json               # raw JSON output
 export $(xpustat --select 2) # restrict a job to the 2 freest devices (CUDA_VISIBLE_DEVICES=..., HIP_..., ...)
 xpustat --doctor             # why is a vendor missing? tools, bindings, env vars, errors
+xpustat --capture            # raw vendor-tool output + parsed JSON in a .zip, for a hardware report
 xpustat --hosts http://n1:9400 http://n2:9400   # cluster view over the exporters' /json
 xpustat --ssh n1 n2 -a       # agentless cluster view over ssh
 xpustat --ui                 # browser page at http://127.0.0.1:9400/ (plus /json and /metrics)

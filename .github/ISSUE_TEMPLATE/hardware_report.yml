@@ -12,6 +12,8 @@ body:
         ```
 
         Then report what it found, whether it worked or not.
+
+        If you can, also run `xpustat --capture` (or `python -m xpustat.cli --capture` from a clone) and attach the zip it writes. It holds the raw output of the vendor tools, which becomes a regression test. Hostname and login name are replaced, but read the files before attaching them.
   - type: dropdown
     id: backend
     attributes:

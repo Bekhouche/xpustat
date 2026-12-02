@@ -151,6 +151,7 @@ The example is assembled from a query on a host with L4 GPUs; the numbers are il
 | `register_backend`, `unregister_backend`, `DeviceMixin` | [Contributing](contributing.md#plugin-backends) |
 | `xpustat.remote.query_hosts`, `query_ssh`, `RemoteHost` | other machines, see [Command line](cli.md#several-machines) |
 | `xpustat.doctor.diagnose`, `format_report` | the diagnostics behind `--doctor` |
+| `xpustat.capture.capture` | the raw-output capture behind `--capture` |
 | `to_prometheus`, `xpustat.prometheus.serve` | [Prometheus](prometheus.md) |
 | `__version__` | the version string |
 
