@@ -110,17 +110,21 @@ class Notifier:
     """
     POST new alerts (by key) to a webhook. A key is re-sent after ``cooldown``
     seconds, or at once when its level rises (warning to critical). A key that
-    clears and comes back within the cooldown is not re-sent, so a value
-    flapping around a threshold does not flood the hook; a failed POST is
-    retried on the next call.
+    clears and comes back is sent again only if it stayed clear for ``grace``
+    seconds (default 5 minutes, or the cooldown when shorter), so a value
+    flapping around a threshold does not flood the hook while a real recovery
+    followed by a new fault is still reported. A failed POST is retried on the
+    next call.
     """
 
     def __init__(self, url: Optional[str], cooldown: float = 1800.0, timeout: float = 5.0,
-                 sender=None) -> None:
+                 sender=None, grace: Optional[float] = None) -> None:
         self.url = url
         self.cooldown = cooldown
+        self.grace = min(300.0, cooldown) if grace is None else grace
         self.timeout = timeout
         self._seen: Dict[str, Tuple[float, int]] = {}  # key -> (last sent, level rank)
+        self._cleared: Dict[str, float] = {}  # key -> when it stopped alerting
         self._lock = threading.Lock()
         self._send = sender or self._post
         self.sent = 0
@@ -132,6 +136,14 @@ class Notifier:
         fresh: List[Alert] = []
         before: Dict[str, Optional[Tuple[float, int]]] = {}  # key -> entry to restore if the POST fails
         with self._lock:
+            active = {a.key for a in alerts}
+            for k in list(self._cleared):
+                if k in active:  # back: a recovery that lasted the grace period counts as a new fault
+                    if now - self._cleared.pop(k) >= self.grace:
+                        self._seen.pop(k, None)
+            for k in self._seen:
+                if k not in active:
+                    self._cleared.setdefault(k, now)
             for a in alerts:
                 last = self._seen.get(a.key)
                 rank = _LEVELS.get(a.level, 0)
@@ -139,10 +151,10 @@ class Notifier:
                     before[a.key] = last
                     self._seen[a.key] = (now, rank)
                     fresh.append(a)
-            # forget a cleared key only once its cooldown is over
-            active = {a.key for a in alerts}
-            for k in [k for k, (t, _) in self._seen.items() if k not in active and now - t >= self.cooldown]:
-                del self._seen[k]
+            # forget a key that has stayed clear for the grace period
+            for k in [k for k, t in self._cleared.items() if now - t >= self.grace]:
+                del self._cleared[k]
+                self._seen.pop(k, None)
         if fresh and self.url:
             payload = {"source": source, "time": now, "alerts": [a.to_dict() for a in fresh],
                        "text": format_alerts(fresh)}

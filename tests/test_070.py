@@ -77,7 +77,10 @@ def test_alerts_local_and_notifier_cooldown():
     a1 = al.Alert("k1", "critical", "h", "boom")
     assert len(n.notify([a1])) == 1 and sent[0]["alerts"][0]["key"] == "k1" and "boom" in sent[0]["text"]
     assert n.notify([a1]) == []                      # within the cooldown: not re-sent
-    assert n.notify([]) == [] and len(n.notify([a1])) == 1   # cleared then back: sent again
+    assert n.notify([]) == [] and n.notify([a1]) == []      # cleared for one refresh then back: flapping, not re-sent
+    assert n.notify([]) == []
+    n._cleared["k1"] -= n.grace                              # stayed clear for the grace period
+    assert len(n.notify([a1])) == 1                          # recovered, then back: a new fault, sent again
     bad = al.Notifier("http://hook", sender=lambda u, p: (_ for _ in ()).throw(OSError("down")))
     bad.notify([a1])
     assert "OSError" in bad.last_error and bad.sent == 0

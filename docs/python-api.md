@@ -193,7 +193,7 @@ for a in alerts:
     print(a.level, a.host, a.vendor, a.index, a.message)
 ```
 
-`xpustat.evaluate_alerts(hosts, thresholds)` takes a `/cluster` host list. `xpustat.alerts.Notifier(url, cooldown=1800).notify(alerts)` POSTs the new ones to a webhook. An alert is re-sent after the cooldown, or at once when its level rises from warning to critical; an alert that clears and returns within the cooldown is not re-sent, and one whose POST failed is tried again on the next call. `xpustat.alerts.format_alerts(alerts)` is the `--check` text.
+`xpustat.evaluate_alerts(hosts, thresholds)` takes a `/cluster` host list. `xpustat.alerts.Notifier(url, cooldown=1800).notify(alerts)` POSTs the new ones to a webhook. An alert is re-sent after the cooldown, or at once when its level rises from warning to critical; an alert that clears and returns is re-sent only if it stayed clear for `grace` seconds (default 5 minutes, or the cooldown when shorter), so a value flapping around a threshold does not flood the hook; one whose POST failed is tried again on the next call. `xpustat.alerts.format_alerts(alerts)` is the `--check` text.
 
 ## Cluster helpers
 
