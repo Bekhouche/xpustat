@@ -80,7 +80,8 @@ class Monitor:
         self._thread: Optional[threading.Thread] = None
         self._lock = threading.Lock()
         self._new = threading.Condition(self._lock)
-        self._taken = 0
+        self._seq = 0    # samples taken so far; len(frames) stops growing once it holds *keep*
+        self._taken = 0  # value of _seq at the last frame the iterator yielded
 
     def query(self) -> Any:
         if self._query is not None:
@@ -98,6 +99,7 @@ class Monitor:
         with self._new:
             self.frames.append(stats)
             self.times.append(time.time())
+            self._seq += 1
             self._new.notify_all()
         if self.on_frame is not None:
             try:
@@ -146,14 +148,14 @@ class Monitor:
         yielded = 0
         while True:
             with self._new:
-                while len(self.frames) == 0 or self._taken >= len(self.frames):
+                while self._taken >= self._seq:
                     if (self.count is not None and yielded >= self.count) or (self._stop.is_set() and self._thread is None):
                         return
                     if not self._new.wait(timeout=self.interval + 1) and self._thread is not None and not self._thread.is_alive():
-                        if self._taken >= len(self.frames):
+                        if self._taken >= self._seq:
                             return
                 frame = self.frames[-1]
-                self._taken = len(self.frames)
+                self._taken = self._seq
             yielded += 1
             yield frame
             if self.count is not None and yielded >= self.count:

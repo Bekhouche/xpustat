@@ -6,7 +6,8 @@ from __future__ import annotations
 
 import os
 import re
-from typing import Optional, Tuple
+import threading
+from typing import Dict, Optional, Tuple
 
 import psutil  # type: ignore[import-untyped]
 
@@ -18,6 +19,13 @@ _CONTAINERD = re.compile(r"(?:cri-containerd[-:]|containerd[-/])([0-9a-f]{12,64}
 _PODMAN = re.compile(r"libpod-([0-9a-f]{12,64})")
 _K8S_POD = re.compile(r"kubepods[^/]*/(?:[^/]+/)*pod([0-9a-f\-_]{36})")
 _SLURM = re.compile(r"slurm[^/]*/uid_\d+/job_(\d+)")
+_SLURM_V2 = re.compile(r"slurmstepd\.scope/job_(\d+)")
+
+# psutil.Process objects kept between calls: cpu_percent(interval=None) measures
+# since the previous call on the same object, so a fresh object always reads 0.
+_PROCS: Dict[int, "psutil.Process"] = {}
+_PROCS_LOCK = threading.Lock()
+_PROCS_MAX = 4096
 
 
 class ProcessInfo:
@@ -102,18 +110,44 @@ def enrich_process(pid: int, fallback_cmd: str) -> Tuple[str, str]:
         return "?", fallback_cmd
 
 
+def _cached_process(pid: int) -> Tuple["psutil.Process", bool]:
+    """The kept ``psutil.Process`` for *pid* and whether it is new (no CPU baseline yet)."""
+    p = psutil.Process(pid)
+    with _PROCS_LOCK:
+        old = _PROCS.get(pid)
+        try:
+            if old is not None and old.create_time() == p.create_time():
+                return old, False  # same process; a reused PID has another create time
+        except (psutil.NoSuchProcess, psutil.AccessDenied, OSError):
+            pass
+        if len(_PROCS) >= _PROCS_MAX:
+            for k in [k for k, q in _PROCS.items() if not q.is_running()]:
+                del _PROCS[k]
+            if len(_PROCS) >= _PROCS_MAX:
+                _PROCS.clear()
+        _PROCS[pid] = p
+        return p, True
+
+
+def _prune_processes() -> None:
+    with _PROCS_LOCK:
+        for k in [k for k, q in _PROCS.items() if not q.is_running()]:
+            del _PROCS[k]
+
+
 def host_details(pid: int) -> Tuple[Optional[str], Optional[int], Optional[float], Optional[str]]:
     """
     Return (cmdline, rss_mb, cpu_pct, container) for a PID, each ``None`` when
     unreadable. Cheap: one ``psutil.Process`` and one ``/proc/<pid>/cgroup`` read.
     ``cpu_pct`` is measured since the previous call for that PID in this
-    process, so the first reading is 0.
+    process (the ``psutil.Process`` is kept between calls), so the first
+    reading for a PID is ``None``.
     """
     cmdline = None
     rss_mb = None
     cpu_pct = None
     try:
-        p = psutil.Process(pid)
+        p, new = _cached_process(pid)
         with p.oneshot():
             try:
                 args = p.cmdline()
@@ -125,11 +159,12 @@ def host_details(pid: int) -> Tuple[Optional[str], Optional[int], Optional[float
             except (psutil.AccessDenied, psutil.ZombieProcess):
                 pass
             try:
-                cpu_pct = round(p.cpu_percent(interval=None), 1)
+                pct = p.cpu_percent(interval=None)
+                cpu_pct = None if new else round(pct, 1)
             except (psutil.AccessDenied, psutil.ZombieProcess):
                 pass
     except (psutil.NoSuchProcess, psutil.AccessDenied, OSError):
-        pass
+        _prune_processes()
     return cmdline, rss_mb, cpu_pct, container_of(pid)
 
 
@@ -152,7 +187,7 @@ def parse_cgroup(text: str) -> Optional[str]:
     m = _K8S_POD.search(text)
     if m:
         return f"pod:{m.group(1)}"
-    m = _SLURM.search(text)
+    m = _SLURM.search(text) or _SLURM_V2.search(text)
     if m:
         return f"slurm:{m.group(1)}"
     return None

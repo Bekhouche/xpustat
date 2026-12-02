@@ -161,10 +161,16 @@ def _lightning_base():
     raise ImportError("LightningCallback needs lightning: pip install lightning")
 
 
+def _check_every(n: int) -> None:
+    if n < 1:
+        raise ValueError(f"every_n_batches must be at least 1, got {n!r}")
+
+
 class LightningCallback:
     """Lightning ``Callback`` logging through ``trainer.logger`` or the given sinks every *every_n_batches*."""
 
     def __new__(cls, sinks: Sequence[Sink] = (), interval: float = 5.0, every_n_batches: int = 50, **kw):
+        _check_every(every_n_batches)
         Base = _lightning_base()
         logger = MetricLogger(sinks=sinks or ("print",), interval=interval, **kw) if sinks else None
         plain = MetricLogger(sinks=(), interval=interval, **kw)
@@ -211,6 +217,7 @@ class KerasCallback:
     """Keras ``Callback`` logging every *every_n_batches* and adding the metrics to ``logs`` at epoch end."""
 
     def __new__(cls, sinks: Sequence[Sink] = ("print",), interval: float = 5.0, every_n_batches: int = 50, **kw):
+        _check_every(every_n_batches)
         Base = _keras_base()
         logger = MetricLogger(sinks=sinks, interval=interval, **kw)
 
