@@ -75,6 +75,6 @@ serve_ui(port=9400, cluster=collector)                      # cluster page; star
 ## Limitations
 
 - No authentication and no TLS: keep it on `127.0.0.1`, behind an ssh tunnel or a reverse proxy.
-- History is bounded by `--history` and lives in the server's memory, or in the `--history-file`; use the Prometheus exporter for long retention.
+- History in the server's memory is bounded by `--history`. The `--history-file` is not: it keeps every frame (roughly 10 KB per 8-GPU host per refresh, about 170 MB a day at `-i 5`) and `--replay` loads it whole, so rotate it yourself or use the Prometheus exporter for long retention.
 - `/json` always describes the local machine; `/metrics` covers every host once remote hosts are configured.
 - A remote older than 0.7.0 carries no hostname or query time (no `--meta`), so the page labels it by its ssh name.
