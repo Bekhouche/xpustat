@@ -239,6 +239,11 @@ Taylor Singletary (Tenstorrent) verified the Tenstorrent backend on Blackhole p3
 
 ## Version history
 
+### 0.7.2
+- Google TPU works with `tpu-info` 0.14: the backend reads the `tpu_info` Python package first and the `tpu-info` tables as a fallback (the JSON mode it used is gone); tested on a Cloud TPU v5e. Without a framework on the chip, utilization is unknown (`runtime_metrics: false`), not 0 %
+- `xpustat --capture [DIR]` saves the raw output of every vendor tool, the parsed result, the doctor report and the platform in a zip for hardware reports; hostname, login and process owners are redacted
+- README: a demo GIF, a comparison table with gpustat, nvitop, nvtop and all-smi, and what "XPU" means here
+
 ### 0.7.1
 - Bug-fix release from a line-by-line review of the whole code base; every fix has a regression test (199 tests)
 - Security: the web UI escapes the ECC count from remote JSON (stored XSS), a loopback UI rejects foreign `Host` headers (DNS rebinding), `ssh` gets `--` before the host, and untrusted names are stripped of control characters in the terminal
