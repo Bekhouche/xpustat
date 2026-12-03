@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><link rel="canonical" href="https://salah.bekhouche.com/xpustat/backends/" />
+      <link rel="shortcut icon" href="../img/favicon.ico" />
+    <title>Backends - xpustat</title>
+    <link rel="stylesheet" href="../css/theme.css" />
+    <link rel="stylesheet" href="../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Backends";
+        var mkdocs_page_input_path = "backends.md";
+        var mkdocs_page_url = "/xpustat/backends/";
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href=".." class="icon icon-home"> xpustat
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="..">Overview</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../installation/">Installation</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../cli/">Command line</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../python-api/">Python API</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../device-selection/">Device selection</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../prometheus/">Prometheus</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../web-ui/">Web UI</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../deployment/">Deployment</a>
+                </li>
+              </ul>
+              <ul class="current">
+                <li class="toctree-l1 current"><a class="reference internal current" href="#">Backends</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#nvidia">NVIDIA</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#nvidia-jetson">NVIDIA Jetson</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#amd">AMD</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#intel-gaudi">Intel Gaudi</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#intel-arc-and-data-center-gpu">Intel Arc and Data Center GPU</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#huawei-ascend">Huawei Ascend</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#hygon-dcu">Hygon DCU</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#cambricon-mlu">Cambricon MLU</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#moore-threads">Moore Threads</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#apple">Apple</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#aws-neuron">AWS Neuron</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#google-cloud-tpu">Google Cloud TPU</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#cpu">CPU</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#rebellions">Rebellions</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#furiosaai">FuriosaAI</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#plugin-backends">Plugin backends</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#tenstorrent">Tenstorrent</a>
+    </li>
+    </ul>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../contributing/">Contributing</a>
+                </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="..">xpustat</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href=".." class="icon icon-home" aria-label="Docs"></a></li>
+      <li class="breadcrumb-item active">Backends</li>
+    <li class="wy-breadcrumbs-aside">
+          <a href="https://github.com/Bekhouche/xpustat/edit/master/docs/backends.md" class="icon icon-github"> Edit on GitHub</a>
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="backends">Backends<a class="headerlink" href="#backends" title="Permanent link">&para;</a></h1>
+<p>One section per vendor: the command xpustat runs, the fields it fills, what it cannot report, and whether it has been run on real hardware. Every backend follows the same contract: <code>new_query()</code> returns an empty collection when the tool is absent or fails, and never raises.</p>
+<p>Status legend: <strong>tested</strong> means run on the named hardware by the authors; <strong>untested</strong> means implemented from the tool's documented output and waiting for a hardware report. Run the matching script in <code>vendor_devices_tests/</code> and open an issue with its output to move a backend to tested.</p>
+<h2 id="nvidia">NVIDIA<a class="headerlink" href="#nvidia" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Key</td>
+<td><code>nvidia</code></td>
+</tr>
+<tr>
+<td>Status</td>
+<td>tested on NVIDIA L4 (compute capability 8.9) and TITAN V (7.0)</td>
+</tr>
+<tr>
+<td>Fast path</td>
+<td><code>nvidia-ml-py</code> (NVML) when importable</td>
+</tr>
+<tr>
+<td>Fallback</td>
+<td><code>nvidia-smi --query-gpu=index,uuid,name,compute_cap,memory.used,memory.total,utilization.gpu,temperature.gpu,power.draw,power.limit --format=csv,noheader,nounits</code> and <code>nvidia-smi --query-compute-apps=gpu_uuid,pid,process_name,used_gpu_memory --format=csv,noheader,nounits</code>, run concurrently</td>
+</tr>
+<tr>
+<td>Fields</td>
+<td><code>uuid</code>, <code>cuda_cc</code>, <code>util_pct</code>, <code>temp_c</code>, <code>power_w</code>, <code>power_limit_w</code>, fan, SM and memory clocks, encoder/decoder load, ECC counts, P-state, throttle reasons, PCIe link, energy (NVML only); per process: memory, SM/memory/codec utilization, command line, RSS, container</td>
+</tr>
+</tbody>
+</table>
+<p>On a seven-GPU host, the two <code>nvidia-smi</code> calls take about 154 ms and 97 ms; running them concurrently brought the query from 246 ms to 172 ms. The NVML path took 123 ms on the same host. The extended fields come from a third <code>nvidia-smi --query-gpu</code> call kept separate from the base one, so a driver that rejects a newer field loses only those columns, and per-process utilization from <code>nvidia-smi pmon -c 1</code>; both run in the same concurrent batch. A driver that rejects <code>compute_cap</code> in the base query (R470 and older) gets the query again without it, and <code>cuda_cc</code> is then <code>None</code>. Memory that <code>nvidia-smi</code> prints as <code>[N/A]</code> (unified-memory parts such as the DGX Spark GB10) reads 0 and the GPU is still listed. NVML memory uses <code>nvmlMemory_v2</code> when the binding and driver support it, so <code>mem_used_mb</code> excludes driver-reserved memory as <code>nvidia-smi</code> does; older bindings fall back to the v1 call. <code>throttled</code> is <code>None</code> when the driver does not report throttle reasons. On the NVML path, <code>nvmlDeviceGetProcessUtilization</code> returns samples only for recently active processes, so <code>sm_pct</code> can be <code>None</code> for an idle one.</p>
+<p>On the NVML path, a GPU in MIG mode also lists its compute instances in <code>mig_instances</code>, each with its <code>MIG-</code> UUID, GPU-instance and compute-instance ids, memory and processes. The <code>nvidia-smi</code> path lists them from <code>nvidia-smi -L</code> with the profile name and UUID only; memory used is 0 and the total is read from the profile name. This was written from the NVML API and has not been run on a MIG-enabled GPU; the L4 used for testing does not support MIG.</p>
+<h2 id="nvidia-jetson">NVIDIA Jetson<a class="headerlink" href="#nvidia-jetson" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Key</td>
+<td><code>jetson</code></td>
+</tr>
+<tr>
+<td>Status</td>
+<td>untested; parsers written from published <code>tegrastats</code> lines of Nano, Xavier and Orin</td>
+</tr>
+<tr>
+<td>Command</td>
+<td><code>tegrastats --interval 200</code>, first line, then stopped</td>
+</tr>
+<tr>
+<td>Fields</td>
+<td>shared RAM used/total, <code>util_pct</code> from <code>GR3D_FREQ</code>, <code>temp_c</code> from <code>gpu@..C</code>, <code>power_w</code> from the first of <code>VDD_GPU_SOC</code>, <code>VDD_CPU_GPU_CV</code>, <code>POM_5V_GPU</code>, <code>GPU</code> present, recorded in <code>power_rail</code>; <code>engines</code> from the NVENC, NVDEC, NVJPG, DLA, PVA and EMC tokens; <code>power_mode</code> from <code>nvpmodel -q</code></td>
+</tr>
+</tbody>
+</table>
+<p>The module name is read from <code>/proc/device-tree/model</code>. The backend only runs on a host with <code>/etc/nv_tegra_release</code> or a Jetson model string, and never when <code>nvidia-smi</code> exists, so a GPU is listed once. There is no per-process memory. On Orin Nano the GPU shares its rail with the CPU, so <code>power_w</code> is the combined figure and <code>power_rail</code> says so.</p>
+<h2 id="amd">AMD<a class="headerlink" href="#amd" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Key</td>
+<td><code>amd</code></td>
+</tr>
+<tr>
+<td>Status</td>
+<td>tested on Radeon RX 7900 XTX (gfx1100) and Radeon AI PRO R9700 (gfx1201) with amd-smi 27.0.0 on ROCm 10.0.0</td>
+</tr>
+<tr>
+<td>Fast path</td>
+<td><code>amdsmi</code> Python bindings when importable</td>
+</tr>
+<tr>
+<td>Fallback</td>
+<td><code>amd-smi static --json</code>, <code>amd-smi metric --json</code> and <code>amd-smi process --json</code>, run concurrently</td>
+</tr>
+<tr>
+<td>Fields</td>
+<td><code>gfx_target</code>, <code>util_pct</code>, <code>temp_c</code> (edge, else hotspot), <code>power_w</code> (socket power), fan percent and rpm, graphics and memory clocks, memory-controller activity, hotspot and VRAM temperatures, ECC counts, <code>throttled</code> from <code>power.throttle_status</code>, perf level, PCIe generation and width, power limit, energy on cards that report it, BDF; per-process VRAM, command line, RSS, container</td>
+</tr>
+</tbody>
+</table>
+<p>Both JSON shapes of <code>amd-smi</code> are read: <code>{"gpu_data": [...]}</code> and the top-level list printed by ROCm 6.0 to 6.3. On the <code>amdsmi</code> path, <code>fan_rpm</code> comes from <code>amdsmi_get_gpu_fan_rpms</code> and <code>fan_pct</code> from the relative fan speed over its maximum. Each <code>amd-smi</code> call takes about 150 to 165 ms on ROCm 10; concurrent execution brought the query from 460 ms to 167 ms. Sections that <code>amd-smi</code> reports as <code>"N/A"</code> (for example <code>usage</code> on an integrated GPU) are tolerated, which is why an APU shows <code>N/A</code> for utilization rather than being dropped.</p>
+<h2 id="intel-gaudi">Intel Gaudi<a class="headerlink" href="#intel-gaudi" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Key</td>
+<td><code>gaudi</code></td>
+</tr>
+<tr>
+<td>Status</td>
+<td>untested</td>
+</tr>
+<tr>
+<td>Command</td>
+<td><code>hl-smi -Q index,name,memory.used,memory.total -f csv,noheader,nounits</code></td>
+</tr>
+<tr>
+<td>Fields</td>
+<td>memory only</td>
+</tr>
+</tbody>
+</table>
+<h2 id="intel-arc-and-data-center-gpu">Intel Arc and Data Center GPU<a class="headerlink" href="#intel-arc-and-data-center-gpu" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Key</td>
+<td><code>intel</code></td>
+</tr>
+<tr>
+<td>Status</td>
+<td>untested</td>
+</tr>
+<tr>
+<td>Command</td>
+<td><code>xpu-smi discovery -j</code> to list devices, then one sample of metric 18 per device with <code>xpu-smi dump -d &lt;id&gt; -m 18 -n 1</code>, and <code>xpu-smi discovery -d &lt;id&gt;</code> for the total memory</td>
+</tr>
+<tr>
+<td>Fields</td>
+<td>memory only</td>
+</tr>
+</tbody>
+</table>
+<p>Intel released XPU Manager 2.0 in 2026 with the same <code>xpu-smi</code> command name; the backend was written against the 1.x output and has not been checked against 2.0.</p>
+<h2 id="huawei-ascend">Huawei Ascend<a class="headerlink" href="#huawei-ascend" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Key</td>
+<td><code>huawei</code></td>
+</tr>
+<tr>
+<td>Status</td>
+<td>tested on Ascend 910B2</td>
+</tr>
+<tr>
+<td>Preferred</td>
+<td><code>ascend-dmi -i --format json</code> when <code>ascend-dmi</code> is present</td>
+</tr>
+<tr>
+<td>Fallback</td>
+<td><code>npu-smi info</code>, then <code>npu-smi info -t &lt;type&gt; -i &lt;id&gt;</code> per NPU for the detail tables</td>
+</tr>
+<tr>
+<td>Fields</td>
+<td><code>npu_id</code>, <code>chip_id</code>, <code>health</code>, <code>temp_c</code>, <code>power_w</code>, <code>ai_core_pct</code>, <code>card_type</code></td>
+</tr>
+</tbody>
+</table>
+<p>The <code>npu-smi info</code> fallback reads memory from the last used/total pair of the second device row: HBM on 910 and 910B, <code>Memory-Usage</code> on 310 cards. Parsing stops at the process table. A power column printed as <code>NA</code> or <code>-</code> (310P) gives <code>power_w</code> <code>None</code>; a temperature or AI Core value that is missing is <code>None</code>, not 0. An <code>ascend-dmi</code> entry with an unreadable id is skipped, and when none is left the <code>npu-smi</code> fallback runs.</p>
+<p>Devices are addressed as <code>npu:chip</code> in the CLI and in <code>index_label</code>. A <code>health</code> value other than <code>OK</code> is shown in red next to the device line.</p>
+<h2 id="hygon-dcu">Hygon DCU<a class="headerlink" href="#hygon-dcu" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Key</td>
+<td><code>hygon</code></td>
+</tr>
+<tr>
+<td>Status</td>
+<td>untested</td>
+</tr>
+<tr>
+<td>Command</td>
+<td><code>hy-smi --showproductname --showmeminfo vram --json</code>; several candidate paths are searched when <code>hy-smi</code> is not on <code>PATH</code></td>
+</tr>
+<tr>
+<td>Fields</td>
+<td>memory only</td>
+</tr>
+</tbody>
+</table>
+<h2 id="cambricon-mlu">Cambricon MLU<a class="headerlink" href="#cambricon-mlu" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Key</td>
+<td><code>cambricon</code></td>
+</tr>
+<tr>
+<td>Status</td>
+<td>untested</td>
+</tr>
+<tr>
+<td>Command</td>
+<td><code>cnmon info</code> (also looked for at <code>/usr/local/neuware/bin/cnmon</code>)</td>
+</tr>
+<tr>
+<td>Fields</td>
+<td><code>card_id</code>, <code>chip_id</code>, memory</td>
+</tr>
+</tbody>
+</table>
+<h2 id="moore-threads">Moore Threads<a class="headerlink" href="#moore-threads" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Key</td>
+<td><code>moorethreads</code></td>
+</tr>
+<tr>
+<td>Status</td>
+<td>untested</td>
+</tr>
+<tr>
+<td>Command</td>
+<td><code>mthreads-gmi</code></td>
+</tr>
+<tr>
+<td>Fields</td>
+<td>memory, parsed from the <code>UsedMiB(TotalMiB)</code> column</td>
+</tr>
+</tbody>
+</table>
+<h2 id="apple">Apple<a class="headerlink" href="#apple" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Key</td>
+<td><code>apple</code></td>
+</tr>
+<tr>
+<td>Status</td>
+<td>tested on Apple M5 (10-core GPU), macOS 26</td>
+</tr>
+<tr>
+<td>Fast path</td>
+<td>IOKit through <code>ctypes</code>: <code>IOServiceGetMatchingServices</code> on the <code>IOAccelerator</code> class, properties read with <code>IORegistryEntryCreateCFProperties</code></td>
+</tr>
+<tr>
+<td>Fallback</td>
+<td><code>ioreg -r -c IOAccelerator -a -d 1</code></td>
+</tr>
+<tr>
+<td>Fields</td>
+<td><code>gpu_cores</code>, <code>unified_memory</code>, <code>util_pct</code> (<code>Device Utilization %</code>), <code>temp_c</code> (SMC), <code>power_w</code> and <code>ane_power_w</code> (IOReport)</td>
+</tr>
+</tbody>
+</table>
+<p>The in-process read takes about 2 ms against 25 ms for <code>ioreg</code>; a loop of 5,000 queries showed no memory growth, so the CoreFoundation objects are released correctly. Apple Silicon shares memory with the CPU: <code>mem_total_mb</code> is the machine's RAM, <code>mem_used_mb</code> is the <code>In use system memory</code> figure of the GPU driver, and <code>mem_free_mb</code> is the memory the OS can still allocate (<code>psutil.virtual_memory().available</code>). A discrete GPU in an Intel Mac reports its VRAM from <code>vramUsedBytes</code> and <code>vramFreeBytes</code> instead. Temperature and power are read in-process without root: GPU temperature is the mean of the SMC <code>Tg..</code> sensors, GPU and ANE power come from the IOReport <code>Energy Model</code> energy counters sampled over a short interval (the first call in a process samples for 0.1 s; later calls use the delta since the previous call). The matching SMC key names are enumerated once (about 0.4 s) and cached under <code>~/Library/Caches/xpustat/</code>. The CPU row uses the same sources for its temperature and power on macOS. Per-process GPU usage remains root-only. The backend returns empty on any platform other than macOS.</p>
+<h2 id="aws-neuron">AWS Neuron<a class="headerlink" href="#aws-neuron" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Key</td>
+<td><code>neuron</code></td>
+</tr>
+<tr>
+<td>Status</td>
+<td>untested; written from the <code>neuron-ls --json-output</code> schema in the Neuron documentation</td>
+</tr>
+<tr>
+<td>Command</td>
+<td><code>neuron-ls --json-output</code> (also looked for at <code>/opt/aws/neuron/bin/neuron-ls</code>)</td>
+</tr>
+<tr>
+<td>Fields</td>
+<td><code>neuron_device</code>, <code>nc_count</code>, <code>bdf</code>, <code>mem_total_mb</code> from <code>memory_size</code>, processes from <code>neuron_processes</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>neuron-ls</code> reports inventory and attached processes, not live memory usage; that comes only from the streaming <code>neuron-monitor</code> daemon. <code>mem_used_mb</code> is therefore 0 and <code>util_pct</code> is <code>None</code>. The device name is built as <code>AWS Neuron (&lt;n&gt; NeuronCores)</code> because <code>neuron-ls</code> does not include the chip generation in its JSON. When <code>neuroncore_ids</code> is absent, the global core ids are derived from <code>nc_count</code> as consecutive ranges in device order, so <code>NEURON_RT_VISIBLE_CORES</code> still lists them.</p>
+<h2 id="google-cloud-tpu">Google Cloud TPU<a class="headerlink" href="#google-cloud-tpu" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Key</td>
+<td><code>tpu</code></td>
+</tr>
+<tr>
+<td>Status</td>
+<td>tested on TPU v5e (Colab, <code>tpu-info</code> 0.14.2, libtpu 0.0.50)</td>
+</tr>
+<tr>
+<td>Source</td>
+<td>the <code>tpu_info</code> Python package when it imports, otherwise the tables printed by <code>tpu-info</code></td>
+</tr>
+<tr>
+<td>Fields</td>
+<td><code>device_id</code>, <code>device_path</code>, <code>mem_used_mb</code> / <code>mem_total_mb</code> (HBM), <code>util_pct</code> (duty cycle), <code>runtime_metrics</code>, one process per chip</td>
+</tr>
+</tbody>
+</table>
+<p><code>tpu_info</code> is the library behind the <code>tpu-info</code> command (<code>pip install tpu-info</code>). Through it the backend reads the chip type and count (<code>device.get_local_chips</code>), the device file (<code>device.chip_path</code>), the PID holding each chip (<code>device.get_chip_owners</code>) and per-device HBM bytes and duty cycle (<code>metrics.get_chip_usage</code>); devices of a chip with several (v2, v3) are summed. When the package does not import, it runs <code>tpu-info</code> and parses its <code>TPU Chips</code> and <code>TPU Runtime Utilization</code> tables. Earlier <code>tpu-info</code> releases printed different output; the old <code>--format json dashboard</code> call does not exist in 0.14.</p>
+<p>The usage numbers come from libtpu inside the process that runs on the TPU, so they exist only while a framework (JAX, PyTorch/XLA) holds the chip. Without one the chip is still listed, with <code>runtime_metrics: false</code>, <code>util_pct: null</code> and no memory in use; through <code>tpu_info</code> the HBM size still comes from the chip type. The process that owns the chip cannot look up its own PID through <code>tpu_info</code>, so a monitor inside the training process lists no process. The name is <code>TPU &lt;type&gt;</code> (<code>TPU v5e</code>), or <code>Cloud TPU</code> when the type is unknown.</p>
+<h2 id="cpu">CPU<a class="headerlink" href="#cpu" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Key</td>
+<td><code>cpu</code></td>
+</tr>
+<tr>
+<td>Status</td>
+<td>tested on Apple M5 (macOS), AMD Ryzen and Intel Xeon hosts (Linux)</td>
+</tr>
+<tr>
+<td>Source</td>
+<td><code>psutil</code>, plus <code>/proc/cpuinfo</code>, <code>sysctl</code>, <code>/sys/class/powercap</code> (RAPL), <code>/sys/fs/cgroup</code> and <code>/sys/devices/system/node</code> where present</td>
+</tr>
+<tr>
+<td>Fields</td>
+<td>model, ISA, physical and logical cores, <code>4P+6E</code> layout on Apple Silicon, sockets, NUMA nodes, frequency, utilization total and per core, load average (not on Windows, where <code>psutil</code> only emulates one), RAM used/total/available, swap, temperature (Linux sensors), package power (Linux RAPL when the counter is readable, summed over every socket), cgroup v2 CPU and memory limits, top processes by resident memory</td>
+</tr>
+</tbody>
+</table>
+<p>Opt-in only: <code>query_all(include_cpu=True)</code> or <code>xpustat --cpu</code>. The first utilization reading in a process samples for 0.1 s; later readings use the delta since the previous call. Temperature and power are <code>None</code> on macOS and on hosts whose RAPL counter is root-only. On Linux the backend never needs root.</p>
+<h2 id="rebellions">Rebellions<a class="headerlink" href="#rebellions" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Key</td>
+<td><code>rebellions</code></td>
+</tr>
+<tr>
+<td>Status</td>
+<td>untested; written from the <code>rbln-stat --json</code> schema as consumed by the all-smi project</td>
+</tr>
+<tr>
+<td>Command</td>
+<td><code>rbln-stat --json</code> (<code>rbln-smi</code> on older SDKs)</td>
+</tr>
+<tr>
+<td>Fields</td>
+<td>name, UUID, device node, bus id, firmware, memory from <code>memory.used</code> / <code>memory.total</code> (bytes), <code>util</code>, temperature, card power (from microwatts), P-state, status; processes from <code>contexts</code> with allocation and utilization</td>
+</tr>
+</tbody>
+</table>
+<p>ATOM Max boards list one entry per die; each repeats the card's power figure. Values arrive as strings with units and are parsed numerically.</p>
+<h2 id="furiosaai">FuriosaAI<a class="headerlink" href="#furiosaai" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Key</td>
+<td><code>furiosa</code></td>
+</tr>
+<tr>
+<td>Status</td>
+<td>untested; written from the <code>furiosa-smi</code> JSON schema as consumed by the all-smi project</td>
+</tr>
+<tr>
+<td>Command</td>
+<td><code>furiosa-smi info</code>, <code>status</code> and <code>ps</code>, with <code>--format json</code> (RNGD) or <code>--output json</code> (Warboy), run concurrently</td>
+</tr>
+<tr>
+<td>Fields</td>
+<td>arch, UUID, serial, firmware, bus id, temperature, power, core clock, governor from <code>info</code>; DRAM used/total, liveness and per-processing-element utilization from <code>status</code>; processes from <code>ps</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>util_pct</code> is the mean over the processing elements; <code>pe_util_pct</code> keeps the individual values.</p>
+<h2 id="plugin-backends">Plugin backends<a class="headerlink" href="#plugin-backends" title="Permanent link">&para;</a></h2>
+<p>Any package can add a vendor by exposing a collection class through the <code>xpustat.backends</code> entry point, or at runtime with <code>xpustat.register_backend(name, cls)</code>. The class follows the same contract as the built-ins; see <a href="../contributing/#plugin-backends">Contributing</a>. A plugin vendor appears in <code>query_all</code>, <code>to_dict</code>, the CLI (with a generic label) and the Prometheus exporter without further wiring.</p>
+<h2 id="tenstorrent">Tenstorrent<a class="headerlink" href="#tenstorrent" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Key</td>
+<td><code>tenstorrent</code></td>
+</tr>
+<tr>
+<td>Status</td>
+<td>tested on Blackhole (4 × p300c, <code>tt-smi</code> 6.7.0); Wormhole untested</td>
+</tr>
+<tr>
+<td>Command</td>
+<td><code>tt-smi -s --snapshot_no_tty</code></td>
+</tr>
+<tr>
+<td>Fields</td>
+<td><code>tt_device</code>, <code>bus_id</code>, <code>board_id</code>, <code>temp_c</code> from <code>asic_temperature</code>, <code>power_w</code>, <code>board_power_w</code>, <code>aiclk_mhz</code>, processes matched by their <code>device</code> field</td>
+</tr>
+</tbody>
+</table>
+<p><code>tt-smi</code> reports telemetry and processes, not DRAM usage, so the memory fields are 0 and the CLI shows the memory column as <code>N/A</code>. <code>tt-smi</code> lists its own snapshot process under every device; xpustat drops any <code>tt-smi</code> process. The device name is <code>Tenstorrent &lt;board_type&gt;</code>, for example <code>Tenstorrent n150 L</code>.</p>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../deployment/" class="btn btn-neutral float-left" title="Deployment"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../contributing/" class="btn btn-neutral float-right" title="Contributing">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+        <span>
+          <a href="https://github.com/Bekhouche/xpustat" class="fa fa-github" style="color: #fcfcfc"> GitHub</a>
+        </span>
+    
+    
+      <span><a href="../deployment/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../contributing/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "..";</script>
+    <script src="../js/theme_extra.js"></script>
+    <script src="../js/theme.js"></script>
+      <script src="../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

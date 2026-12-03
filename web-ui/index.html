@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><link rel="canonical" href="https://salah.bekhouche.com/xpustat/web-ui/" />
+      <link rel="shortcut icon" href="../img/favicon.ico" />
+    <title>Web UI - xpustat</title>
+    <link rel="stylesheet" href="../css/theme.css" />
+    <link rel="stylesheet" href="../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Web UI";
+        var mkdocs_page_input_path = "web-ui.md";
+        var mkdocs_page_url = "/xpustat/web-ui/";
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href=".." class="icon icon-home"> xpustat
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="..">Overview</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../installation/">Installation</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../cli/">Command line</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../python-api/">Python API</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../device-selection/">Device selection</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../prometheus/">Prometheus</a>
+                </li>
+              </ul>
+              <ul class="current">
+                <li class="toctree-l1 current"><a class="reference internal current" href="#">Web UI</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#running-it">Running it</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#many-machines-on-one-page">Many machines on one page</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#one-ssh-session-per-host">One ssh session per host</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#history">History</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#alerts">Alerts</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#one-scrape-for-the-cluster">One scrape for the cluster</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#what-the-page-shows">What the page shows</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#from-python">From Python</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#limitations">Limitations</a>
+    </li>
+    </ul>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../deployment/">Deployment</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../backends/">Backends</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../contributing/">Contributing</a>
+                </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="..">xpustat</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href=".." class="icon icon-home" aria-label="Docs"></a></li>
+      <li class="breadcrumb-item active">Web UI</li>
+    <li class="wy-breadcrumbs-aside">
+          <a href="https://github.com/Bekhouche/xpustat/edit/master/docs/web-ui.md" class="icon icon-github"> Edit on GitHub</a>
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="web-ui">Web UI<a class="headerlink" href="#web-ui" title="Permanent link">&para;</a></h1>
+<p><code>xpustat --ui</code> serves a browser page that shows every device the CLI knows about, for this machine or for a whole cluster, with no dependency beyond the standard library. The page is one HTML file with its CSS and JavaScript inline; it loads nothing from the network, so it works on air-gapped nodes.</p>
+<h2 id="running-it">Running it<a class="headerlink" href="#running-it" title="Permanent link">&para;</a></h2>
+<pre><code class="language-bash">xpustat --ui                               # http://127.0.0.1:9400/
+xpustat --ui --cpu -i 2 --port 8080        # with the CPU row, refreshed every 2 s, on port 8080
+xpustat --ui --host 0.0.0.0                # reachable from other machines
+</code></pre>
+<p>The same server also answers <code>/json</code> (this machine's device JSON with metadata), <code>/metrics</code> (Prometheus text), <code>/cluster</code> (what the page reads), <code>/history</code> (the per-device series behind the sparklines), <code>/alerts</code> (the active alerts) and <code>/free</code> (the freest devices), so one process serves the browser, scripts and Prometheus.</p>
+<p>The UI binds to <code>127.0.0.1</code> by default because the page shows process owners and command lines. On a loopback address the server answers only requests whose <code>Host</code> header names this machine (<code>localhost</code>, <code>127.0.0.1</code>, <code>[::1]</code>), so a web page cannot read it through DNS rebinding. Use <code>--host 0.0.0.0</code> (or <code>--host ::</code> for IPv6) to expose it, or reach a remote machine's page through an ssh tunnel:</p>
+<pre><code class="language-bash">ssh -L 9400:127.0.0.1:9400 node1 'xpustat --ui --cpu'
+# then open http://127.0.0.1:9400/ locally
+</code></pre>
+<h2 id="many-machines-on-one-page">Many machines on one page<a class="headerlink" href="#many-machines-on-one-page" title="Permanent link">&para;</a></h2>
+<pre><code class="language-bash">xpustat --ui --ssh node1 node2 node3 --cpu -i 5        # xpustat installed on each node
+xpustat --ui --hosts http://node4:9400 http://node5:9400 # nodes running --serve-prometheus or --ui
+xpustat --ui --hosts-file lab.txt                        # one host per line, # comments
+xpustat --ui --ssh node1 --ssh-command '~/.local/bin/xpustat --json --cpu'
+xpustat --ui --ssh node1 node2 --no-local                # leave this machine out
+</code></pre>
+<p><code>--ssh</code>, <code>--hosts</code>, <code>--hosts-file</code>, <code>--ssh-command</code> and <code>--timeout</code> work as for the <a href="../cli/#several-machines">terminal cluster view</a>. A hosts file may mix exporter URLs (<code>http://...</code> or <code>host:port</code>) and ssh hosts (<code>node</code>, <code>user@node</code>). This machine is the first host on the page unless <code>--no-local</code> is given.</p>
+<h3 id="one-ssh-session-per-host">One ssh session per host<a class="headerlink" href="#one-ssh-session-per-host" title="Permanent link">&para;</a></h3>
+<p>For each ssh host the server keeps one session running <code>xpustat --json --meta -i N</code> on the remote and reads one JSON line per refresh, so forty nodes cost forty connections once, not forty connections every five seconds. The block header shows <code>streaming</code> when that is the mode. A remote older than 0.7.0 does not know <code>--meta</code>; the server notices and polls it with a command per refresh instead, and <code>--no-stream</code> forces that for every host. <code>--ssh-command</code> always polls, since a custom command cannot be assumed to stream. A session that stays silent for three refreshes (or <code>--timeout</code>, whichever is longer) is shown stale and raises the host alert; ssh keepalives (<code>ServerAliveInterval=15</code>) end a connection whose peer is gone, and the session restarts. Connections are multiplexed (<code>ControlMaster</code>) on Linux and macOS; <code>XPUSTAT_SSH_OPTS</code> adds ssh options and <code>XPUSTAT_SSH_NO_MULTIPLEX=1</code> turns multiplexing off. The default command puts <code>~/.local/bin</code> on the PATH, so an xpustat installed with <code>uv tool</code> or <code>pipx</code> is found by a non-interactive shell.</p>
+<p>Every open browser tab reads the server's cached answer. A host that stops answering keeps its last good snapshot on the page, marked stale with the error; a host that never answered is shown as unreachable; a host running an older xpustat than the server gets an <code>older xpustat</code> badge. The other hosts are unaffected.</p>
+<h3 id="history">History<a class="headerlink" href="#history" title="Permanent link">&para;</a></h3>
+<p>The server keeps <code>--history</code> worth of samples per device (default <code>15m</code>; <code>30m</code>, <code>2h</code>, <code>1d</code>) and the page seeds its sparklines from them, so a reload or a second tab shows the same curves. <code>--history-file FILE.sqlite</code> also appends every frame to a SQLite file, which <code>xpustat --replay FILE.sqlite</code> plays back host by host. Memory: one sample per device per refresh, about 60 KB per device for an hour at a 5 s refresh.</p>
+<h3 id="alerts">Alerts<a class="headerlink" href="#alerts" title="Permanent link">&para;</a></h3>
+<p>The server evaluates every refresh: a device at or over <code>--max-temp</code> (default 85 °C), uncorrected ECC errors, a throttled device (unless <code>--no-alert-throttle</code>), an unhealthy device, less than <code>--min-free</code> MB free, a host down or stale. The page shows them in a bar under the header; the <code>notify</code> button asks the browser for permission and then raises a desktop notification for each new critical alert. <code>--alert-url URL</code> POSTs new alerts as JSON to a webhook with a cooldown; see <a href="../deployment/#alerts">Deployment</a>. The same thresholds drive <code>xpustat --check</code>.</p>
+<h3 id="one-scrape-for-the-cluster">One scrape for the cluster<a class="headerlink" href="#one-scrape-for-the-cluster" title="Permanent link">&para;</a></h3>
+<p>With remote hosts configured, <code>/metrics</code> exports every host with a <code>host</code> label, plus <code>xpustat_host_up</code> and <code>xpustat_host_stale</code>, so Prometheus scrapes one target for the lab. <code>/json</code> keeps describing this machine. <code>/free?n=2&amp;vendor=nvidia&amp;min_free=4000</code> returns the freest devices across the reachable hosts, the same ranking as <code>xpustat --select 2 --ssh ...</code>.</p>
+<h2 id="what-the-page-shows">What the page shows<a class="headerlink" href="#what-the-page-shows" title="Permanent link">&para;</a></h2>
+<p>The summary bar across all hosts: hosts up and down, devices and how many are free (under 5 % memory used, under 5 % utilization, no processes), device memory used over total (the CPU row is left out of this sum), processes, the hottest device, and how many devices are throttled or report a fault.</p>
+<p>Then one block per host with a table of its devices. The columns are the <code>-a</code> set of the CLI: vendor tag and index, name with the architecture (<code>cuda_cc</code>, <code>gfx_target</code>, Apple GPU cores), memory bar with used and total, utilization, temperature (orange from 70 °C, red from 85 °C), power with its limit, fan, SM or graphics clock with its maximum and the memory clock, P-state or performance level, health (<code>ok</code>, <code>fault</code>, <code>throttled</code>, <code>ECC n</code>), process count, and two sparklines of utilization and memory for the time the tab has been open. MIG instances are listed under their parent GPU.</p>
+<p>Clicking a device row opens its detail: UUID, free memory, memory utilization, hotspot and memory temperatures, encoder and decoder load, ECC counts, throttle reasons, energy, PCIe link, ANE power on Apple, and the processes with PID, user, device memory, SM share, host RSS, CPU share, container or SLURM job, and the full command line. For the CPU row the detail holds cores, sockets, core layout, load average, frequency, swap, NUMA nodes, cgroup limits and per-core utilization.</p>
+<p>Controls in the header: a host filter, a vendor filter, a user filter (devices with a process of that user, across hosts: "where are my jobs"), a text filter over device names, users, commands, containers and PIDs, a compact mode that hides the fan, clock, state and sparkline columns so forty devices fit on one screen, expand all, a CSV download of the rows shown, notifications, and pause. Opening <code>/?expand</code> starts with every row expanded. The compact setting is remembered in the browser. Columns have fixed widths, so the tables of different hosts line up.</p>
+<h2 id="from-python">From Python<a class="headerlink" href="#from-python" title="Permanent link">&para;</a></h2>
+<pre><code class="language-python">from xpustat.ui import ClusterCollector, serve_ui
+
+serve_ui(port=9400, host=&quot;127.0.0.1&quot;)                      # local page; blocks
+
+collector = ClusterCollector(ssh=[&quot;node1&quot;, &quot;node2&quot;], include_cpu=True, interval=5)
+serve_ui(port=9400, cluster=collector)                      # cluster page; starts the poller
+</code></pre>
+<p><code>serve_ui</code> takes a <code>query</code> callable like <code>xpustat.prometheus.serve</code>. <code>ClusterCollector(fetch=...)</code> accepts a callable returning <code>RemoteHost</code> objects for a custom source, <code>local=</code> a callable for this machine, <code>history=xpustat.History(window=3600, path=...)</code>, <code>thresholds=xpustat.Thresholds(...)</code> and <code>notifier=xpustat.alerts.Notifier(url)</code>; <code>snapshot()</code> returns the <code>/cluster</code> payload and <code>hosts()</code> the host list for <code>xpustat.pick_remote</code> and <code>xpustat.to_prometheus_hosts</code>.</p>
+<h2 id="limitations">Limitations<a class="headerlink" href="#limitations" title="Permanent link">&para;</a></h2>
+<ul>
+<li>No authentication and no TLS: keep it on <code>127.0.0.1</code>, behind an ssh tunnel or a reverse proxy.</li>
+<li>History in the server's memory is bounded by <code>--history</code>. The <code>--history-file</code> is not: it keeps every frame (roughly 10 KB per 8-GPU host per refresh, about 170 MB a day at <code>-i 5</code>) and <code>--replay</code> loads it whole, so rotate it yourself or use the Prometheus exporter for long retention.</li>
+<li><code>/json</code> always describes the local machine; <code>/metrics</code> covers every host once remote hosts are configured.</li>
+<li>A remote older than 0.7.0 carries no hostname or query time (no <code>--meta</code>), so the page labels it by its ssh name.</li>
+</ul>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../prometheus/" class="btn btn-neutral float-left" title="Prometheus"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../deployment/" class="btn btn-neutral float-right" title="Deployment">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+        <span>
+          <a href="https://github.com/Bekhouche/xpustat" class="fa fa-github" style="color: #fcfcfc"> GitHub</a>
+        </span>
+    
+    
+      <span><a href="../prometheus/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../deployment/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "..";</script>
+    <script src="../js/theme_extra.js"></script>
+    <script src="../js/theme.js"></script>
+      <script src="../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

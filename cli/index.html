@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><link rel="canonical" href="https://salah.bekhouche.com/xpustat/cli/" />
+      <link rel="shortcut icon" href="../img/favicon.ico" />
+    <title>Command line - xpustat</title>
+    <link rel="stylesheet" href="../css/theme.css" />
+    <link rel="stylesheet" href="../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Command line";
+        var mkdocs_page_input_path = "cli.md";
+        var mkdocs_page_url = "/xpustat/cli/";
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href=".." class="icon icon-home"> xpustat
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="..">Overview</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../installation/">Installation</a>
+                </li>
+              </ul>
+              <ul class="current">
+                <li class="toctree-l1 current"><a class="reference internal current" href="#">Command line</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#flags">Flags</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#process-columns">Process columns</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#hardware-columns">Hardware columns</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#watch-mode">Watch mode</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#filtering-and-layout">Filtering and layout</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#output-formats">Output formats</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#device-selection">Device selection</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#diagnostics">Diagnostics</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#health-check">Health check</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#several-machines">Several machines</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#record-and-replay">Record and replay</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#examples">Examples</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#exit-status">Exit status</a>
+    </li>
+    </ul>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../python-api/">Python API</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../device-selection/">Device selection</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../prometheus/">Prometheus</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../web-ui/">Web UI</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../deployment/">Deployment</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../backends/">Backends</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../contributing/">Contributing</a>
+                </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="..">xpustat</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href=".." class="icon icon-home" aria-label="Docs"></a></li>
+      <li class="breadcrumb-item active">Command line</li>
+    <li class="wy-breadcrumbs-aside">
+          <a href="https://github.com/Bekhouche/xpustat/edit/master/docs/cli.md" class="icon icon-github"> Edit on GitHub</a>
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="command-line">Command line<a class="headerlink" href="#command-line" title="Permanent link">&para;</a></h1>
+<pre><code>xpustat [-h] [-u] [-p] [-c] [-a] [-e] [-t] [-P] [-A] [-i [INTERVAL]] [-n N]
+        [-f VENDOR [VENDOR ...]] [--no-header] [--no-color]
+        [-F] [-C] [-E] [-H] [-k] [--full-cmd] [--id IDS] [--print-completion SHELL]
+        [--cpu] [--json] [--prometheus] [--select N] [--by RANKING] [--min-free MB] [--uuid]
+        [--ui] [--port PORT] [--host ADDR] [--hosts-file FILE] [--no-local] [--no-stream]
+        [--history DURATION] [--history-file FILE] [--alert-url URL] [--alert-cooldown SECS]
+        [--check] [--max-temp C] [--no-alert-throttle] [--meta] [--schema]
+        [--serve-prometheus PORT] [--cache-ttl SECS] [--doctor] [--capture [DIR]]
+        [--hosts URL ...] [--ssh HOST ...] [--ssh-command CMD] [--timeout SECS]
+        [--record FILE] [--replay FILE] [--version]
+</code></pre>
+<p>Without flags, <code>xpustat</code> prints one line per device with the memory bar and exits.</p>
+<pre><code>xpustat 0.2.0  ·  amd-X870E-AORUS-ELITE-WIFI7  ·  Sat Oct 24  00:01:21  2026
+────────────────────────────────────────────────────────────────────────────
+[AMD   ] #0    AMD Radeon AI PRO R9700           gfx1201            │  18,303 / 32,624 MB  █████████░░░░░░░   56%  100%   78°C   287.0W
+              └─ root:python/3654443(17552M)
+[AMD   ] #1    AMD Radeon Graphics               gfx1036            │      16 /  2,048 MB  ░░░░░░░░░░░░░░░░    0%  N/A   49°C    N/A
+</code></pre>
+<p>The line above was produced with <code>-a</code>. From left to right: the vendor tag, the device index, the name, the architecture tag (<code>-A</code>), used and total memory in MB, the memory bar and percentage, then utilization (<code>-e</code>), temperature (<code>-t</code>) and power (<code>-P</code>). Processes are listed under the device as <code>user:command/pid(memory)</code> when <code>-u</code>, <code>-c</code> or <code>-p</code> is given.</p>
+<h2 id="flags">Flags<a class="headerlink" href="#flags" title="Permanent link">&para;</a></h2>
+<h3 id="process-columns">Process columns<a class="headerlink" href="#process-columns" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-u</code>, <code>--show-user</code></td>
+<td>process owner</td>
+</tr>
+<tr>
+<td><code>-p</code>, <code>--show-pid</code></td>
+<td>process PID</td>
+</tr>
+<tr>
+<td><code>-c</code>, <code>--show-cmd</code></td>
+<td>process command name</td>
+</tr>
+<tr>
+<td><code>-k</code>, <code>--show-container</code></td>
+<td>prefix each process with its container or job: <code>docker:&lt;id&gt;</code>, <code>containerd:&lt;id&gt;</code>, <code>podman:&lt;id&gt;</code>, <code>pod:&lt;uid&gt;</code>, <code>slurm:&lt;jobid&gt;</code></td>
+</tr>
+<tr>
+<td><code>--full-cmd</code></td>
+<td>show the full command line instead of the executable name (with <code>-c</code>); truncated at 80 characters</td>
+</tr>
+<tr>
+<td><code>-a</code>, <code>--show-all</code></td>
+<td>every column: <code>-u -p -c -k -e -t -P -A -F -C -E -H</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="hardware-columns">Hardware columns<a class="headerlink" href="#hardware-columns" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-e</code>, <code>--show-util</code></td>
+<td>compute utilization in percent</td>
+</tr>
+<tr>
+<td><code>-t</code>, <code>--show-temp</code></td>
+<td>temperature in degrees Celsius</td>
+</tr>
+<tr>
+<td><code>-P</code>, <code>--show-power</code></td>
+<td>power draw in watts</td>
+</tr>
+<tr>
+<td><code>-A</code>, <code>--show-arch</code></td>
+<td>architecture tag: <code>cc8.9</code> for CUDA compute capability, <code>gfx1201</code> for the ROCm target, <code>10-core</code> for Apple and Neuron core counts, <code>4P+6E</code> or <code>16c/32t</code> for the CPU row</td>
+</tr>
+<tr>
+<td><code>-F</code>, <code>--show-fan</code></td>
+<td>fan speed in percent, or rpm when only that is reported</td>
+</tr>
+<tr>
+<td><code>-C</code>, <code>--show-clocks</code></td>
+<td>SM or graphics clock and memory clock, MHz</td>
+</tr>
+<tr>
+<td><code>-E</code>, <code>--show-codec</code></td>
+<td>video encoder and decoder utilization</td>
+</tr>
+<tr>
+<td><code>-H</code>, <code>--show-health</code></td>
+<td>NVIDIA P-state (<code>P0</code> busy to <code>P8</code> idle) or AMD perf level, active throttle reasons (<code>power</code>, <code>thermal</code>, <code>HW</code>, ...), and the uncorrected ECC count, red when non-zero</td>
+</tr>
+</tbody>
+</table>
+<p>Process entries read <code>user:command/pid(memory, sm%)</code>: the trailing percentage is the process's own compute utilization when the driver reports it (NVIDIA, from NVML samples or <code>nvidia-smi pmon</code>).</p>
+<p>A column shows <code>N/A</code> when the vendor tool does not report the value. Temperature and power are <code>N/A</code> on Apple Silicon, since macOS exposes them to root only.</p>
+<h3 id="watch-mode">Watch mode<a class="headerlink" href="#watch-mode" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-i [SECS]</code>, <code>--interval</code>, <code>--watch</code></td>
+<td>refresh every SECS seconds; <code>-i</code> alone means 1.0</td>
+</tr>
+<tr>
+<td><code>-n N</code>, <code>--count N</code></td>
+<td>stop after N refreshes; requires <code>-i</code></td>
+</tr>
+</tbody>
+</table>
+<p>On a terminal, watch mode draws on the alternate screen and redraws each frame in place, so the display does not flicker while the vendor tools are queried. Only the vendors found in the first frame are queried again, which keeps the refresh cost to the devices actually present. Ctrl+C restores the screen. An exception raised during a refresh is reported, not swallowed.</p>
+<h3 id="filtering-and-layout">Filtering and layout<a class="headerlink" href="#filtering-and-layout" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--id IDS</code></td>
+<td>show only devices with these physical indices, e.g. <code>--id 0,2</code>; combine with <code>-f</code></td>
+</tr>
+<tr>
+<td><code>-f VENDOR ...</code>, <code>--filter</code></td>
+<td>show only these vendors; keys: <code>nvidia amd gaudi intel huawei hygon cambricon moorethreads apple neuron tpu tenstorrent jetson rebellions furiosa cpu</code> plus any registered plugin</td>
+</tr>
+<tr>
+<td><code>--cpu</code></td>
+<td>also show the host CPU and memory: one <code>[CPU]</code> row with RAM as the memory bar, CPU utilization, temperature and power where readable, a detail line (cores and threads, frequency, load average, available memory, swap, cgroup limits), and the top processes by resident memory under <code>-u</code>, <code>-p</code>, <code>-c</code>. Applies to <code>--json</code>, <code>--prometheus</code> and <code>--serve-prometheus</code> as well. <code>-f cpu</code> implies it.</td>
+</tr>
+<tr>
+<td><code>--no-header</code></td>
+<td>omit the hostname and time line</td>
+</tr>
+<tr>
+<td><code>--no-color</code></td>
+<td>plain text; colour is also disabled automatically when stdout is not a terminal</td>
+</tr>
+</tbody>
+</table>
+<h3 id="output-formats">Output formats<a class="headerlink" href="#output-formats" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--json</code></td>
+<td>the <code>to_dict()</code> structure as JSON, see <a href="../python-api/#json-output">Python API</a>; with <code>-i</code>, one compact JSON line per refresh until <code>-n</code> or Ctrl+C (streaming, with metadata)</td>
+</tr>
+<tr>
+<td><code>--meta</code></td>
+<td>with <code>--json</code>: wrap the devices in <code>hostname</code>, <code>query_time</code> and <code>xpustat_version</code></td>
+</tr>
+<tr>
+<td><code>--schema</code></td>
+<td>print the JSON Schema of the payload and exit</td>
+</tr>
+<tr>
+<td><code>--prometheus</code></td>
+<td>the Prometheus text format, once</td>
+</tr>
+<tr>
+<td><code>--ui</code></td>
+<td>serve the browser page at <code>http://127.0.0.1:9400/</code> until interrupted, see <a href="../web-ui/">Web UI</a>; <code>/json</code> and <code>/metrics</code> too</td>
+</tr>
+<tr>
+<td><code>--port PORT</code></td>
+<td>port for <code>--ui</code> (default 9400)</td>
+</tr>
+<tr>
+<td><code>--host ADDR</code></td>
+<td>bind address: <code>127.0.0.1</code> for <code>--ui</code>, <code>0.0.0.0</code> for <code>--serve-prometheus</code> by default</td>
+</tr>
+<tr>
+<td><code>--no-stream</code></td>
+<td>with <code>--ui --ssh</code>: a command per refresh instead of one streaming session per host</td>
+</tr>
+<tr>
+<td><code>--history DURATION</code></td>
+<td>with <code>--ui</code>: per-device history kept for the page (default <code>15m</code>)</td>
+</tr>
+<tr>
+<td><code>--history-file FILE</code></td>
+<td>with <code>--ui</code>: append every frame to a SQLite file; <code>--replay FILE</code> plays it</td>
+</tr>
+<tr>
+<td><code>--alert-url URL</code>, <code>--alert-cooldown SECS</code></td>
+<td>with <code>--ui</code>: POST new alerts to a webhook</td>
+</tr>
+<tr>
+<td><code>--serve-prometheus PORT</code></td>
+<td>serve <code>/metrics</code> on <code>0.0.0.0:PORT</code> until interrupted, see <a href="../prometheus/">Prometheus</a></td>
+</tr>
+<tr>
+<td><code>--cache-ttl SECS</code></td>
+<td>with <code>--ui</code> or <code>--serve-prometheus</code>: reuse a local result up to SECS old between requests</td>
+</tr>
+<tr>
+<td><code>--print-completion SHELL</code></td>
+<td>print a completion script for <code>bash</code>, <code>zsh</code> or <code>fish</code>: <code>eval "$(xpustat --print-completion bash)"</code></td>
+</tr>
+<tr>
+<td><code>--version</code></td>
+<td>print the version</td>
+</tr>
+</tbody>
+</table>
+<h3 id="device-selection">Device selection<a class="headerlink" href="#device-selection" title="Permanent link">&para;</a></h3>
+<p><code>--select N</code> picks the N best devices and prints the environment assignment that restricts a job to them, one line per vendor present, for example <code>CUDA_VISIBLE_DEVICES=1,2</code> or <code>HIP_VISIBLE_DEVICES=0</code>. The output is meant for the shell:</p>
+<pre><code class="language-bash">export $(xpustat --select 2)            # two freest devices, any vendor
+export $(xpustat --select 1 -f nvidia --by util --uuid)
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--select N</code></td>
+<td>number of devices to pick; honours <code>-f</code></td>
+</tr>
+<tr>
+<td><code>--by</code></td>
+<td><code>mem_free</code> (default), <code>mem_used</code>, <code>util</code>, <code>index</code></td>
+</tr>
+<tr>
+<td><code>--min-free MB</code></td>
+<td>skip devices with less free memory</td>
+</tr>
+<tr>
+<td><code>--uuid</code></td>
+<td>emit UUIDs instead of indices where the vendor has them (NVIDIA, MIG)</td>
+</tr>
+</tbody>
+</table>
+<p>Devices already hidden by the variable are never picked. The command exits 1 when nothing matches, or when the picked devices belong to a vendor without such a variable (Apple).</p>
+<h3 id="diagnostics">Diagnostics<a class="headerlink" href="#diagnostics" title="Permanent link">&para;</a></h3>
+<p><code>xpustat --doctor</code> prints one block per backend: the executables looked for and where they were found, what a version probe answered, whether the native binding imports (and why not), the visible-devices variables set, how many devices <code>new_query()</code> returned, how long it took, and any error. <code>--doctor --json</code> gives the same as data. On Linux it also says whether the RAPL energy counter is readable.</p>
+<p><code>xpustat --capture [DIR]</code> saves what a hardware report needs. It runs the doctor checks while recording every command a backend runs, and writes to <code>DIR</code> (default <code>xpustat-capture-&lt;time&gt;</code>) and <code>DIR.zip</code>:</p>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>commands/NN-&lt;tool&gt;.txt</code></td>
+<td>one per command: arguments, exit code, time, stdout, stderr</td>
+</tr>
+<tr>
+<td><code>manifest.json</code></td>
+<td>the list of commands with exit codes and times</td>
+</tr>
+<tr>
+<td><code>parsed.json</code></td>
+<td>what xpustat made of it, as <code>--json --meta</code></td>
+</tr>
+<tr>
+<td><code>doctor.txt</code></td>
+<td>the <code>--doctor</code> report</td>
+</tr>
+<tr>
+<td><code>platform.json</code></td>
+<td>xpustat, Python and psutil versions, OS, kernel driver version files</td>
+</tr>
+</tbody>
+</table>
+<p>Where a native binding answered (<code>pynvml</code>, <code>amdsmi</code>), the <code>nvidia-smi</code> or <code>amd-smi</code> fallback runs as well, so its text is in the capture. The hostname and the login name are replaced with <code>&lt;host&gt;</code> and <code>&lt;user&gt;</code>; in <code>parsed.json</code> process owners become <code>user1</code>, <code>user2</code>, … and each process keeps only its command name. Tool output can still name other processes, paths or serial numbers, so read the files before attaching the zip to an issue.</p>
+<h3 id="health-check">Health check<a class="headerlink" href="#health-check" title="Permanent link">&para;</a></h3>
+<pre><code class="language-bash">xpustat --check                       # alerts for this machine; exit 1 when there is any
+xpustat --check --max-temp 80 --min-free 2000 --cpu
+xpustat --check --ssh node1 node2 --json
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--check</code></td>
+<td>evaluate the thresholds, print one line per alert (<code>ok: no alerts</code> otherwise), exit 1 when any</td>
+</tr>
+<tr>
+<td><code>--max-temp C</code></td>
+<td>temperature threshold, default 85; 0 disables</td>
+</tr>
+<tr>
+<td><code>--min-free MB</code></td>
+<td>alert when an accelerator has less free memory (shared with <code>--select</code>); off by default</td>
+</tr>
+<tr>
+<td><code>--no-alert-throttle</code></td>
+<td>do not alert on throttled devices</td>
+</tr>
+</tbody>
+</table>
+<p>Always on: uncorrected ECC errors, an unhealthy device, a host down or stale. The same evaluation runs in the web UI.</p>
+<p>Memory is never checked unless <code>--min-free</code> is given, and host RAM is never checked, even with <code>--cpu</code>: <code>--check</code> with <code>--cpu</code> can report <code>ok</code> on a machine whose RAM is nearly full. This keeps <code>--check</code> usable as a liveness probe (see <a href="../deployment/">Deployment</a>), where a busy host must not restart the exporter.</p>
+<h3 id="several-machines">Several machines<a class="headerlink" href="#several-machines" title="Permanent link">&para;</a></h3>
+<pre><code class="language-bash">xpustat --hosts http://node1:9400 http://node2:9400      # exporters started with --serve-prometheus
+xpustat --ssh node1 node2 -a                              # runs `xpustat --json` there over ssh
+xpustat --ssh node3 --ssh-command 'cd ~/xpustat &amp;&amp; PYTHONPATH=. python3 -m xpustat.cli --json'
+xpustat --select 2 --ssh node1 node2                      # the 2 freest devices across the cluster
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--hosts URL ...</code></td>
+<td>read each exporter's <code>/json</code> endpoint</td>
+</tr>
+<tr>
+<td><code>--ssh HOST ...</code></td>
+<td>run xpustat over <code>ssh -o BatchMode=yes</code> on each host</td>
+</tr>
+<tr>
+<td><code>--ssh-command CMD</code></td>
+<td>the command to run instead of <code>xpustat --json --meta</code> (with a fallback to <code>xpustat --json</code> for older remotes; <code>~/.local/bin</code> is put on the PATH)</td>
+</tr>
+<tr>
+<td><code>--select N</code></td>
+<td>with <code>--hosts</code>/<code>--ssh</code>: one <code>hostname vendor index free_mb</code> line per chosen device across reachable hosts, best first; <code>--json</code> gives dicts with the <code>env</code> assignment; stale hosts and the CPU row are never candidates</td>
+</tr>
+<tr>
+<td><code>--timeout SECS</code></td>
+<td>per-host timeout, default 10</td>
+</tr>
+</tbody>
+</table>
+<p>ssh connections are multiplexed on Linux and macOS (<code>XPUSTAT_SSH_NO_MULTIPLEX=1</code> turns it off; <code>XPUSTAT_SSH_OPTS</code> adds options). The table gets a host column; a host that does not answer shows <code>unreachable: &lt;reason&gt;</code> and the others still render. <code>--json</code> prints one object per host with <code>host</code>, <code>hostname</code>, <code>query_time</code>, <code>error</code> and <code>devices</code>; <code>-i</code> refreshes.</p>
+<p>Add <code>--ui</code> to get the same hosts as a browser page instead of a table; <code>--hosts-file FILE</code> reads the host list from a file and <code>--no-local</code> leaves this machine out. See <a href="../web-ui/">Web UI</a>.</p>
+<h3 id="record-and-replay">Record and replay<a class="headerlink" href="#record-and-replay" title="Permanent link">&para;</a></h3>
+<pre><code class="language-bash">xpustat --record run.ndjson.gz -i 1 -n 60    # one frame per second for a minute
+xpustat --replay run.ndjson.gz -i 0.2 -e     # play it back five frames a second
+xpustat --replay run.ndjson.gz --json        # the frames as a JSON list
+</code></pre>
+<p>Each frame is <code>to_json(metadata=True)</code> on one line; a <code>.gz</code> suffix compresses. Replay uses the same column flags as a live view.</p>
+<h2 id="examples">Examples<a class="headerlink" href="#examples" title="Permanent link">&para;</a></h2>
+<pre><code class="language-bash">xpustat                      # snapshot
+xpustat -a                   # everything
+xpustat -pui                 # processes with PIDs and users, refreshing every second
+xpustat -pui --cpu           # the same, plus the host CPU and memory
+xpustat -i 2 -n 10           # ten refreshes, two seconds apart
+xpustat -f nvidia amd        # only NVIDIA and AMD
+xpustat -A                   # architecture column
+xpustat --json | jq '.nvidia[].mem_free_mb'
+export $(xpustat --select 2)
+xpustat --ui --ssh node1 node2 --cpu -i 5   # browser page for the cluster
+xpustat --serve-prometheus 9400
+</code></pre>
+<h2 id="exit-status">Exit status<a class="headerlink" href="#exit-status" title="Permanent link">&para;</a></h2>
+<p>The command exits 0 whether or not devices are found; "no accelerators detected" is a normal result. It exits 1 when <code>--select</code> finds no device, and <code>--check</code> exits 1 when there is any alert.</p>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../installation/" class="btn btn-neutral float-left" title="Installation"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../python-api/" class="btn btn-neutral float-right" title="Python API">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+        <span>
+          <a href="https://github.com/Bekhouche/xpustat" class="fa fa-github" style="color: #fcfcfc"> GitHub</a>
+        </span>
+    
+    
+      <span><a href="../installation/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../python-api/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "..";</script>
+    <script src="../js/theme_extra.js"></script>
+    <script src="../js/theme.js"></script>
+      <script src="../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><link rel="canonical" href="https://salah.bekhouche.com/xpustat/prometheus/" />
+      <link rel="shortcut icon" href="../img/favicon.ico" />
+    <title>Prometheus - xpustat</title>
+    <link rel="stylesheet" href="../css/theme.css" />
+    <link rel="stylesheet" href="../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Prometheus";
+        var mkdocs_page_input_path = "prometheus.md";
+        var mkdocs_page_url = "/xpustat/prometheus/";
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href=".." class="icon icon-home"> xpustat
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="..">Overview</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../installation/">Installation</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../cli/">Command line</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../python-api/">Python API</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../device-selection/">Device selection</a>
+                </li>
+              </ul>
+              <ul class="current">
+                <li class="toctree-l1 current"><a class="reference internal current" href="#">Prometheus</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#running-it">Running it</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#one-scrape-for-a-cluster">One scrape for a cluster</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#scrape-configuration">Scrape configuration</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#metrics">Metrics</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#grafana">Grafana</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#limitations">Limitations</a>
+    </li>
+    </ul>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../web-ui/">Web UI</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../deployment/">Deployment</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../backends/">Backends</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../contributing/">Contributing</a>
+                </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="..">xpustat</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href=".." class="icon icon-home" aria-label="Docs"></a></li>
+      <li class="breadcrumb-item active">Prometheus</li>
+    <li class="wy-breadcrumbs-aside">
+          <a href="https://github.com/Bekhouche/xpustat/edit/master/docs/prometheus.md" class="icon icon-github"> Edit on GitHub</a>
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="prometheus">Prometheus<a class="headerlink" href="#prometheus" title="Permanent link">&para;</a></h1>
+<p>xpustat can act as a Prometheus exporter for every vendor from one process, which avoids running <code>dcgm-exporter</code> for NVIDIA and a second exporter for AMD on a mixed host. There are no extra dependencies; the server is the standard library's <code>http.server</code>.</p>
+<h2 id="running-it">Running it<a class="headerlink" href="#running-it" title="Permanent link">&para;</a></h2>
+<pre><code class="language-bash">xpustat --serve-prometheus 9400
+</code></pre>
+<p>This serves <code>http://0.0.0.0:9400/metrics</code> until interrupted. Every scrape runs a fresh <code>query_all()</code> unless <code>--cache-ttl SECS</code> is given, in which case a result up to that old is reused, so the values are as current as the vendor tools allow; on the machines used for testing a query takes between 4 ms (Apple, in-process) and 170 ms (AMD or NVIDIA through the vendor command). A vendor query that raises produces an HTTP 500 with the error in the body, and the server stays up.</p>
+<p>Port 9400 is the dcgm-exporter convention; any port works, and <code>--host ADDR</code> changes the bind address. <code>/json</code> returns <code>to_json(metadata=True)</code>, which <code>xpustat --hosts</code> reads for the cluster view. Any other path returns 404. <code>xpustat --ui</code> serves the same <code>/metrics</code> and <code>/json</code> plus the <a href="../web-ui/">browser page</a>, so a node needs only one of the two.</p>
+<pre><code class="language-bash">xpustat --prometheus          # print the same text once and exit
+</code></pre>
+<p>From Python:</p>
+<pre><code class="language-python">import xpustat
+
+text = xpustat.to_prometheus(xpustat.query_all())   # the exposition text
+xpustat.prometheus.serve(port=9400, host=&quot;0.0.0.0&quot;)  # blocks
+</code></pre>
+<p><code>serve</code> accepts a <code>query</code> callable for embedding in a larger exporter. An IPv6 <code>host</code> such as <code>::</code> binds an IPv6 socket.</p>
+<h2 id="one-scrape-for-a-cluster">One scrape for a cluster<a class="headerlink" href="#one-scrape-for-a-cluster" title="Permanent link">&para;</a></h2>
+<p><code>xpustat --ui --ssh node1 node2 ...</code> (or <code>--hosts</code>, <code>--hosts-file</code>) exports every host on its <code>/metrics</code> with a <code>host</code> label on each sample, plus <code>xpustat_host_up{host}</code> and <code>xpustat_host_stale{host}</code>. <code>xpustat_host_up</code> is 0 for a host whose last poll failed, stale or not; a stale host still exports its last good snapshot, with <code>xpustat_host_stale</code> 1. When two entries report the same hostname, the later ones are labelled with the address they were reached at, so no series is exported twice. The collector polls the hosts on its own timer, so Prometheus scrapes one target and the nodes need only xpustat and ssh access. <code>deploy/grafana-dashboard.json</code> uses that <code>host</code> label.</p>
+<h2 id="scrape-configuration">Scrape configuration<a class="headerlink" href="#scrape-configuration" title="Permanent link">&para;</a></h2>
+<pre><code class="language-yaml">scrape_configs:
+  - job_name: xpustat
+    scrape_interval: 15s
+    static_configs:
+      - targets: [&quot;gpu-host-1:9400&quot;, &quot;gpu-host-2:9400&quot;]
+</code></pre>
+<h2 id="metrics">Metrics<a class="headerlink" href="#metrics" title="Permanent link">&para;</a></h2>
+<p>All metrics are gauges. The device labels are <code>vendor</code>, <code>index</code> and <code>name</code>; <code>index</code> is the display index, <code>0:1</code> for vendors addressed as card:chip. MIG instances are exported as devices of their own with <code>index</code> of the form <code>parent/gi.ci</code>, <code>name</code> of the form <code>MIG 1g.10gb</code> and their <code>MIG-</code> UUID in <code>xpustat_device_info</code>, by the local and the cluster exporter alike; <code>xpustat_scrape_devices</code> counts parent GPUs only.</p>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Labels</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>xpustat_device_info</code></td>
+<td>device labels plus <code>arch</code>, <code>torch_device</code>, <code>uuid</code> (NVIDIA)</td>
+<td>always 1; carries the static labels</td>
+</tr>
+<tr>
+<td><code>xpustat_memory_used_bytes</code></td>
+<td>device</td>
+<td>memory in use</td>
+</tr>
+<tr>
+<td><code>xpustat_memory_total_bytes</code></td>
+<td>device</td>
+<td>total memory; system RAM for Apple unified memory</td>
+</tr>
+<tr>
+<td><code>xpustat_memory_free_bytes</code></td>
+<td>device</td>
+<td>free memory</td>
+</tr>
+<tr>
+<td><code>xpustat_utilization_percent</code></td>
+<td>device</td>
+<td>compute utilization, 0 to 100; omitted when the vendor does not report it</td>
+</tr>
+<tr>
+<td><code>xpustat_temperature_celsius</code></td>
+<td>device</td>
+<td>omitted when not reported</td>
+</tr>
+<tr>
+<td><code>xpustat_power_watts</code></td>
+<td>device</td>
+<td>omitted when not reported</td>
+</tr>
+<tr>
+<td><code>xpustat_fan_percent</code></td>
+<td>device</td>
+<td>fan speed; omitted when not reported</td>
+</tr>
+<tr>
+<td><code>xpustat_clock_sm_mhz</code>, <code>xpustat_clock_mem_mhz</code></td>
+<td>device</td>
+<td>SM/graphics and memory clocks</td>
+</tr>
+<tr>
+<td><code>xpustat_encoder_percent</code>, <code>xpustat_decoder_percent</code></td>
+<td>device</td>
+<td>video codec utilization</td>
+</tr>
+<tr>
+<td><code>xpustat_ecc_uncorrected_total</code>, <code>xpustat_ecc_corrected_total</code></td>
+<td>device</td>
+<td>volatile ECC counts since the driver loaded</td>
+</tr>
+<tr>
+<td><code>xpustat_throttled</code>, <code>xpustat_healthy</code></td>
+<td>device</td>
+<td>0 or 1; <code>healthy</code> is 0 on uncorrected ECC errors or a hardware slowdown</td>
+</tr>
+<tr>
+<td><code>xpustat_pstate</code></td>
+<td>device</td>
+<td>NVIDIA performance state, 0 busy to 15 idle</td>
+</tr>
+<tr>
+<td><code>xpustat_energy_joules_total</code></td>
+<td>device</td>
+<td>counter; NVIDIA through NVML, AMD MI series</td>
+</tr>
+<tr>
+<td><code>xpustat_process_memory_bytes</code></td>
+<td>device plus <code>pid</code>, <code>user</code>, <code>command</code>, <code>container</code></td>
+<td>per-process device memory; only processes with a known memory figure</td>
+</tr>
+<tr>
+<td><code>xpustat_process_sm_percent</code></td>
+<td>process labels</td>
+<td>per-process compute utilization (NVIDIA)</td>
+</tr>
+<tr>
+<td><code>xpustat_process_rss_bytes</code></td>
+<td>process labels</td>
+<td>per-process host resident memory</td>
+</tr>
+<tr>
+<td><code>xpustat_process_count</code></td>
+<td>device</td>
+<td>number of processes on the device, including those without a memory figure</td>
+</tr>
+<tr>
+<td><code>xpustat_scrape_devices</code></td>
+<td><code>vendor</code></td>
+<td>devices seen per vendor, including 0 for vendors not present</td>
+</tr>
+</tbody>
+</table>
+<p>Memory is converted from the MB values of the API to bytes. Utilization is a percentage rather than a ratio in order to match <code>DCGM_FI_DEV_GPU_UTIL</code>.</p>
+<p>Example output from an NVIDIA host:</p>
+<pre><code># HELP xpustat_device_info Static device information; value is always 1.
+# TYPE xpustat_device_info gauge
+xpustat_device_info{vendor=&quot;nvidia&quot;,index=&quot;0&quot;,name=&quot;NVIDIA L4&quot;,arch=&quot;8.9&quot;,torch_device=&quot;cuda:0&quot;,uuid=&quot;GPU-33e0a3e4-1cd8-aa3c-bbfc-2718461c2a32&quot;} 1
+# HELP xpustat_memory_used_bytes Device memory in use.
+# TYPE xpustat_memory_used_bytes gauge
+xpustat_memory_used_bytes{vendor=&quot;nvidia&quot;,index=&quot;0&quot;,name=&quot;NVIDIA L4&quot;} 6173163520
+</code></pre>
+<h2 id="grafana">Grafana<a class="headerlink" href="#grafana" title="Permanent link">&para;</a></h2>
+<p>A per-device memory panel is <code>xpustat_memory_used_bytes / xpustat_memory_total_bytes</code>. A per-user panel is <code>sum by (user) (xpustat_process_memory_bytes)</code>; a per-container panel is the same with <code>by (container)</code>. An alert on <code>xpustat_healthy == 0</code> or <code>increase(xpustat_ecc_uncorrected_total[1h]) &gt; 0</code> catches failing memory; <code>rate(xpustat_energy_joules_total[5m])</code> is average power. Join <code>xpustat_device_info</code> on <code>vendor, index, name</code> to display the architecture or the <code>torch_device</code> string next to a series.</p>
+<h2 id="limitations">Limitations<a class="headerlink" href="#limitations" title="Permanent link">&para;</a></h2>
+<ul>
+<li>The exporter is a snapshot per scrape unless <code>--cache-ttl</code> is set, so a very short <code>scrape_interval</code> on a host where the vendor command is slow adds that much load to the vendor tool.</li>
+<li>There is no TLS and no authentication. Put the port behind a reverse proxy or a firewall rule if the host is reachable from outside the monitoring network.</li>
+<li>The <code>name</code> label is the vendor's device string and can contain spaces; it is escaped per the exposition format.</li>
+</ul>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../device-selection/" class="btn btn-neutral float-left" title="Device selection"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../web-ui/" class="btn btn-neutral float-right" title="Web UI">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+        <span>
+          <a href="https://github.com/Bekhouche/xpustat" class="fa fa-github" style="color: #fcfcfc"> GitHub</a>
+        </span>
+    
+    
+      <span><a href="../device-selection/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../web-ui/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "..";</script>
+    <script src="../js/theme_extra.js"></script>
+    <script src="../js/theme.js"></script>
+      <script src="../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

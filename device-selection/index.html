@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><link rel="canonical" href="https://salah.bekhouche.com/xpustat/device-selection/" />
+      <link rel="shortcut icon" href="../img/favicon.ico" />
+    <title>Device selection - xpustat</title>
+    <link rel="stylesheet" href="../css/theme.css" />
+    <link rel="stylesheet" href="../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Device selection";
+        var mkdocs_page_input_path = "device-selection.md";
+        var mkdocs_page_url = "/xpustat/device-selection/";
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href=".." class="icon icon-home"> xpustat
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="..">Overview</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../installation/">Installation</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../cli/">Command line</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../python-api/">Python API</a>
+                </li>
+              </ul>
+              <ul class="current">
+                <li class="toctree-l1 current"><a class="reference internal current" href="#">Device selection</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#pick_devicen1-vendornone-bymem_free-statsnone-visible_onlytrue-min_free_mb0-envnone">pick_device(n=1, vendor=None, by="mem_free", stats=None, visible_only=True, min_free_mb=0, env=None)</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#visible-devices">Visible devices</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#visible_indicesvendor-envnone-uuidsnone">visible_indices(vendor, env=None, uuids=None)</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#framework_indexdev-envnone-siblingsnone">framework_index(dev, env=None, siblings=None)</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#torch_devicedev-envnone-siblingsnone">torch_device(dev, env=None, siblings=None)</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#visible_devices_envdevices-formatindex">visible_devices_env(devices, format="index")</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#scheduler-resource-names">Scheduler resource names</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#verified-behaviour">Verified behaviour</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#limitations">Limitations</a>
+    </li>
+    </ul>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../prometheus/">Prometheus</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../web-ui/">Web UI</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../deployment/">Deployment</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../backends/">Backends</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../contributing/">Contributing</a>
+                </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="..">xpustat</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href=".." class="icon icon-home" aria-label="Docs"></a></li>
+      <li class="breadcrumb-item active">Device selection</li>
+    <li class="wy-breadcrumbs-aside">
+          <a href="https://github.com/Bekhouche/xpustat/edit/master/docs/device-selection.md" class="icon icon-github"> Edit on GitHub</a>
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="device-selection">Device selection<a class="headerlink" href="#device-selection" title="Permanent link">&para;</a></h1>
+<p>Training and inference scripts usually contain a hand-written loop that reads <code>nvidia-smi</code>, picks the GPU with the most free memory and builds a <code>cuda:N</code> string. xpustat provides that loop for every vendor and takes the visible-devices environment variables into account, which is the step the hand-written versions tend to get wrong.</p>
+<pre><code class="language-python">import xpustat
+
+dev = xpustat.pick_device()[0]
+model.to(dev.torch_device)          # &quot;cuda:2&quot;, &quot;npu:0&quot;, &quot;mps&quot;, ...
+</code></pre>
+<h2 id="pick_devicen1-vendornone-bymem_free-statsnone-visible_onlytrue-min_free_mb0-envnone"><code>pick_device(n=1, vendor=None, by="mem_free", stats=None, visible_only=True, min_free_mb=0, env=None)</code><a class="headerlink" href="#pick_devicen1-vendornone-bymem_free-statsnone-visible_onlytrue-min_free_mb0-envnone" title="Permanent link">&para;</a></h2>
+<p>Returns a list of the <code>n</code> best devices, best first. Fewer than <code>n</code> are returned when fewer qualify; an empty list when none does.</p>
+<table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>n</code></td>
+<td>how many devices to return</td>
+</tr>
+<tr>
+<td><code>vendor</code></td>
+<td>one vendor key, or a list of keys; <code>None</code> means every vendor</td>
+</tr>
+<tr>
+<td><code>by</code></td>
+<td>ranking: <code>"mem_free"</code> (most free memory first, the default), <code>"util"</code> (least busy), <code>"mem_used"</code> (least used), <code>"index"</code></td>
+</tr>
+<tr>
+<td><code>stats</code></td>
+<td>an existing <code>XPUStatCollection</code>; <code>query_all()</code> is called when omitted</td>
+</tr>
+<tr>
+<td><code>visible_only</code></td>
+<td>drop devices hidden by the vendor's visible-devices variable</td>
+</tr>
+<tr>
+<td><code>min_free_mb</code></td>
+<td>drop devices with less free memory than this</td>
+</tr>
+<tr>
+<td><code>env</code></td>
+<td>a mapping to read instead of <code>os.environ</code>, for tests</td>
+</tr>
+</tbody>
+</table>
+<p>Ties are broken by physical index, so two calls on an idle machine return the same order. A device whose vendor reports no utilization ranks as idle under <code>by="util"</code>.</p>
+<pre><code class="language-python">xpustat.pick_device(n=2, by=&quot;util&quot;)                 # two least-busy devices
+xpustat.pick_device(vendor=&quot;amd&quot;, min_free_mb=8000)
+xpustat.pick_device(vendor=[&quot;nvidia&quot;, &quot;amd&quot;], stats=stats)
+</code></pre>
+<h2 id="visible-devices">Visible devices<a class="headerlink" href="#visible-devices" title="Permanent link">&para;</a></h2>
+<p>Each framework runtime reads an environment variable that restricts and reorders the devices it sees. xpustat parses the same variables so that <code>framework_index</code> and <code>torch_device</code> match what <code>torch.cuda.device_count()</code> and friends will report.</p>
+<table>
+<thead>
+<tr>
+<th>Vendor</th>
+<th>Variables, in the order consulted</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>nvidia</td>
+<td><code>CUDA_VISIBLE_DEVICES</code></td>
+</tr>
+<tr>
+<td>amd, hygon</td>
+<td><code>HIP_VISIBLE_DEVICES</code>, <code>ROCR_VISIBLE_DEVICES</code>, <code>CUDA_VISIBLE_DEVICES</code></td>
+</tr>
+<tr>
+<td>huawei</td>
+<td><code>ASCEND_RT_VISIBLE_DEVICES</code></td>
+</tr>
+<tr>
+<td>gaudi</td>
+<td><code>HABANA_VISIBLE_MODULES</code></td>
+</tr>
+<tr>
+<td>intel</td>
+<td><code>ZE_AFFINITY_MASK</code> (the device part of <code>device.subdevice</code> entries)</td>
+</tr>
+<tr>
+<td>cambricon</td>
+<td><code>MLU_VISIBLE_DEVICES</code></td>
+</tr>
+<tr>
+<td>moorethreads</td>
+<td><code>MUSA_VISIBLE_DEVICES</code></td>
+</tr>
+<tr>
+<td>tpu</td>
+<td><code>TPU_VISIBLE_CHIPS</code></td>
+</tr>
+<tr>
+<td>tenstorrent</td>
+<td><code>TT_VISIBLE_DEVICES</code></td>
+</tr>
+<tr>
+<td>neuron</td>
+<td><code>NEURON_RT_VISIBLE_CORES</code>, which lists NeuronCore ids (ranges such as <code>0-3</code> allowed); a device is visible when any of its cores is</td>
+</tr>
+<tr>
+<td>rebellions</td>
+<td><code>RBLN_DEVICES</code></td>
+</tr>
+<tr>
+<td>furiosa</td>
+<td><code>FURIOSA_DEVICES</code> (<code>npu:0</code> tokens accepted)</td>
+</tr>
+<tr>
+<td>jetson</td>
+<td><code>CUDA_VISIBLE_DEVICES</code></td>
+</tr>
+<tr>
+<td>apple</td>
+<td>none</td>
+</tr>
+</tbody>
+</table>
+<h3 id="visible_indicesvendor-envnone-uuidsnone"><code>visible_indices(vendor, env=None, uuids=None)</code><a class="headerlink" href="#visible_indicesvendor-envnone-uuidsnone" title="Permanent link">&para;</a></h3>
+<p>Returns the ordered list of physical indices the runtime can see, or <code>None</code> when no variable is set, meaning every device is visible. An empty variable (<code>CUDA_VISIBLE_DEVICES=""</code>) returns <code>[]</code>. Entries are integers, or, when <code>uuids</code> maps them, NVIDIA UUIDs such as <code>GPU-33e0a3e4-...</code>. Entries that cannot be resolved are skipped, as the runtimes do.</p>
+<h3 id="framework_indexdev-envnone-siblingsnone"><code>framework_index(dev, env=None, siblings=None)</code><a class="headerlink" href="#framework_indexdev-envnone-siblingsnone" title="Permanent link">&para;</a></h3>
+<p>The position of <code>dev</code> in the visible list, or its physical index when no variable is set, or <code>None</code> when the device is hidden. Pass the vendor collection as <code>siblings</code> so that UUID entries resolve.</p>
+<h3 id="torch_devicedev-envnone-siblingsnone"><code>torch_device(dev, env=None, siblings=None)</code><a class="headerlink" href="#torch_devicedev-envnone-siblingsnone" title="Permanent link">&para;</a></h3>
+<p>The <code>torch.device</code> string built from the vendor's device type and <code>framework_index</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Vendor</th>
+<th>Device type</th>
+<th>Backend package</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>nvidia, amd, hygon</td>
+<td><code>cuda</code></td>
+<td>PyTorch; ROCm and DTK builds expose HIP devices as <code>cuda</code></td>
+</tr>
+<tr>
+<td>apple</td>
+<td><code>mps</code></td>
+<td>PyTorch; no index</td>
+</tr>
+<tr>
+<td>huawei</td>
+<td><code>npu</code></td>
+<td><code>torch_npu</code></td>
+</tr>
+<tr>
+<td>gaudi</td>
+<td><code>hpu</code></td>
+<td><code>habana_frameworks</code></td>
+</tr>
+<tr>
+<td>intel</td>
+<td><code>xpu</code></td>
+<td>PyTorch 2.4 and later, or <code>intel_extension_for_pytorch</code></td>
+</tr>
+<tr>
+<td>cambricon</td>
+<td><code>mlu</code></td>
+<td><code>torch_mlu</code></td>
+</tr>
+<tr>
+<td>moorethreads</td>
+<td><code>musa</code></td>
+<td><code>torch_musa</code></td>
+</tr>
+<tr>
+<td>neuron, tpu</td>
+<td><code>xla</code></td>
+<td><code>torch_neuronx</code>, <code>torch_xla</code></td>
+</tr>
+<tr>
+<td>tenstorrent</td>
+<td>none</td>
+<td>no PyTorch device type; <code>torch_device</code> is <code>None</code></td>
+</tr>
+</tbody>
+</table>
+<p>The mapping is the dictionary <code>xpustat.TORCH_DEVICE_TYPE</code>; the variables are <code>xpustat.VISIBLE_DEVICES_ENV</code>.</p>
+<h3 id="visible_devices_envdevices-formatindex"><code>visible_devices_env(devices, format="index")</code><a class="headerlink" href="#visible_devices_envdevices-formatindex" title="Permanent link">&para;</a></h3>
+<p>The inverse of the two functions above: given chosen devices, return the assignments that restrict a job to them, one entry per vendor present, e.g. <code>{"CUDA_VISIBLE_DEVICES": "2,0"}</code>. The order of <code>devices</code> becomes the framework's device order. With <code>format="uuid"</code>, devices that have a UUID (NVIDIA GPUs and MIG instances) are listed by it, which survives a change in enumeration order. Vendors without a variable contribute nothing; for Neuron the value lists the devices' NeuronCore ids. The CLI's <code>--select</code> prints this mapping.</p>
+<pre><code class="language-python">chosen = xpustat.pick_device(n=2)
+os.environ.update(xpustat.visible_devices_env(chosen))   # before importing torch
+</code></pre>
+<h2 id="scheduler-resource-names">Scheduler resource names<a class="headerlink" href="#scheduler-resource-names" title="Permanent link">&para;</a></h2>
+<p>Every device carries <code>ray_resource</code> and <code>k8s_resource</code> so a scheduler built on xpustat can emit the right request. The Ray names come from the accelerator managers in Ray's source; the Kubernetes names from the vendors' device-plugin documentation, and are <code>None</code> where that could not be confirmed.</p>
+<table>
+<thead>
+<tr>
+<th>Vendor</th>
+<th>Ray</th>
+<th>Kubernetes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>nvidia, jetson</td>
+<td><code>GPU</code></td>
+<td><code>nvidia.com/gpu</code></td>
+</tr>
+<tr>
+<td>amd</td>
+<td><code>GPU</code></td>
+<td><code>amd.com/gpu</code></td>
+</tr>
+<tr>
+<td>hygon, intel, apple</td>
+<td><code>GPU</code></td>
+<td>unconfirmed</td>
+</tr>
+<tr>
+<td>huawei</td>
+<td><code>NPU</code></td>
+<td><code>huawei.com/Ascend910</code> (310P cards report <code>huawei.com/Ascend310P</code>)</td>
+</tr>
+<tr>
+<td>gaudi</td>
+<td><code>HPU</code></td>
+<td><code>habana.ai/gaudi</code></td>
+</tr>
+<tr>
+<td>tpu</td>
+<td><code>TPU</code></td>
+<td>unconfirmed</td>
+</tr>
+<tr>
+<td>neuron</td>
+<td><code>neuron_cores</code></td>
+<td><code>aws.amazon.com/neuron</code> per device (<code>aws.amazon.com/neuroncore</code> per core)</td>
+</tr>
+<tr>
+<td>tenstorrent</td>
+<td><code>TTNPU</code></td>
+<td>unconfirmed</td>
+</tr>
+<tr>
+<td>rebellions</td>
+<td><code>RBLN</code></td>
+<td>unconfirmed</td>
+</tr>
+<tr>
+<td>furiosa</td>
+<td><code>FURIOSA</code></td>
+<td>unconfirmed</td>
+</tr>
+<tr>
+<td>cambricon, moorethreads</td>
+<td>none in Ray</td>
+<td>unconfirmed</td>
+</tr>
+</tbody>
+</table>
+<h2 id="verified-behaviour">Verified behaviour<a class="headerlink" href="#verified-behaviour" title="Permanent link">&para;</a></h2>
+<p>On a host with seven NVIDIA L4 GPUs and <code>CUDA_VISIBLE_DEVICES</code> set to the UUID of GPU 5 followed by <code>3</code>, <code>pick_device(n=5)</code> returned GPU 3 as <code>cuda:1</code> and GPU 5 as <code>cuda:0</code> and nothing else, which is the order CUDA assigns. On an AMD host with a Radeon AI PRO R9700 and an integrated GPU, <code>HIP_VISIBLE_DEVICES=1</code> made the integrated GPU <code>cuda:0</code> and hid the R9700.</p>
+<h2 id="limitations">Limitations<a class="headerlink" href="#limitations" title="Permanent link">&para;</a></h2>
+<ul>
+<li><code>pick_device</code> ranks by what the vendor tool reports at the moment of the call. It does not reserve the device; two processes starting at the same time can pick the same one.</li>
+<li>MIG instances are nested under their parent GPU (<code>gpu.mig_instances</code>) and are not candidates for <code>pick_device</code>; target one with <code>visible_devices_env([instance], format="uuid")</code>.</li>
+<li>The <code>xla</code> index for TPU and Neuron is the device index as reported by <code>tpu-info</code> and <code>neuron-ls</code>; it is not checked against the XLA runtime's own ordering.</li>
+</ul>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../python-api/" class="btn btn-neutral float-left" title="Python API"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../prometheus/" class="btn btn-neutral float-right" title="Prometheus">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+        <span>
+          <a href="https://github.com/Bekhouche/xpustat" class="fa fa-github" style="color: #fcfcfc"> GitHub</a>
+        </span>
+    
+    
+      <span><a href="../python-api/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../prometheus/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "..";</script>
+    <script src="../js/theme_extra.js"></script>
+    <script src="../js/theme.js"></script>
+      <script src="../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

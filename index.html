@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="description" content="A unified accelerator stat tool for NVIDIA, AMD, Intel, Huawei, Hygon, Cambricon, Moore Threads, Apple Silicon, AWS Neuron, Google TPU and Tenstorrent." /><link rel="canonical" href="https://salah.bekhouche.com/xpustat/" />
+      <link rel="shortcut icon" href="img/favicon.ico" />
+    <title>xpustat</title>
+    <link rel="stylesheet" href="css/theme.css" />
+    <link rel="stylesheet" href="css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Overview";
+        var mkdocs_page_input_path = "index.md";
+        var mkdocs_page_url = "/xpustat/";
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href="." class="icon icon-home"> xpustat
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="./search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul class="current">
+                <li class="toctree-l1 current"><a class="reference internal current" href="#">Overview</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#how-it-works">How it works</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#pages">Pages</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#limitations">Limitations</a>
+    </li>
+    </ul>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="installation/">Installation</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="cli/">Command line</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="python-api/">Python API</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="device-selection/">Device selection</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="prometheus/">Prometheus</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="web-ui/">Web UI</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="deployment/">Deployment</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="backends/">Backends</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="contributing/">Contributing</a>
+                </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href=".">xpustat</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href="." class="icon icon-home" aria-label="Docs"></a></li>
+      <li class="breadcrumb-item active">Overview</li>
+    <li class="wy-breadcrumbs-aside">
+          <a href="https://github.com/Bekhouche/xpustat/edit/master/docs/index.md" class="icon icon-github"> Edit on GitHub</a>
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="xpustat-documentation">xpustat documentation<a class="headerlink" href="#xpustat-documentation" title="Permanent link">&para;</a></h1>
+<p>xpustat is a command-line tool and Python library that reports the state of every AI accelerator on a machine, whatever the vendor. It is the equivalent of <code>gpustat</code> for NVIDIA, AMD, Intel, Huawei, Hygon, Cambricon, Moore Threads, Apple Silicon, AWS Neuron, Google Cloud TPU and Tenstorrent devices, with one output format and one Python API.</p>
+<p>It is used for checking which devices are free before launching a job, watching memory and utilization during training, picking a device from a script, exporting metrics to Prometheus, watching a whole cluster in a browser, and writing vendor-neutral tooling on top of the Python API, to cite a few.</p>
+<h2 id="how-it-works">How it works<a class="headerlink" href="#how-it-works" title="Permanent link">&para;</a></h2>
+<p>Each query runs in three stages:</p>
+<ol>
+<li><strong>Detection.</strong> Every backend looks for its vendor tool on <code>PATH</code> (<code>nvidia-smi</code>, <code>amd-smi</code>, <code>npu-smi</code>, ...). A backend whose tool is absent returns an empty collection and is never reported as an error, so the same command works on any machine.</li>
+<li><strong>Query.</strong> The backends that found their tool run concurrently. NVIDIA, AMD and Apple use an in-process library when one is available and fall back to the vendor command otherwise. See <a href="backends/">Backends</a> for the exact commands.</li>
+<li><strong>Normalisation.</strong> Each device becomes a stat object with a common set of fields (<code>name</code>, <code>mem_used_mb</code>, <code>mem_total_mb</code>, <code>mem_free_mb</code>, <code>processes</code>, <code>torch_device</code>, ...) on top of its vendor-specific ones. The CLI, the JSON output and the Prometheus exporter all read from these objects.</li>
+</ol>
+<h2 id="pages">Pages<a class="headerlink" href="#pages" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Page</th>
+<th>Covers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="installation/">Installation</a></td>
+<td>pip, conda, optional native bindings, what each vendor needs</td>
+</tr>
+<tr>
+<td><a href="cli/">Command line</a></td>
+<td>every flag, the output columns, watch mode, JSON</td>
+</tr>
+<tr>
+<td><a href="python-api/">Python API</a></td>
+<td><code>query_all</code>, collections, per-vendor fields, <code>monitor()</code>, training callbacks, JSON Schema</td>
+</tr>
+<tr>
+<td><a href="device-selection/">Device selection</a></td>
+<td><code>pick_device</code>, <code>*_VISIBLE_DEVICES</code>, <code>torch_device</code></td>
+</tr>
+<tr>
+<td><a href="prometheus/">Prometheus</a></td>
+<td>the exporter, the metrics, a scrape configuration</td>
+</tr>
+<tr>
+<td><a href="web-ui/">Web UI</a></td>
+<td><code>--ui</code>: the browser page for one machine or a cluster over ssh, history, alerts</td>
+</tr>
+<tr>
+<td><a href="deployment/">Deployment</a></td>
+<td>container, systemd, Kubernetes, Grafana dashboard, webhooks, <code>--check</code></td>
+</tr>
+<tr>
+<td><a href="backends/">Backends</a></td>
+<td>one section per vendor: command used, fields, limits, test status</td>
+</tr>
+<tr>
+<td><a href="contributing/">Contributing</a></td>
+<td>adding a backend, running the tests, hardware test scripts</td>
+</tr>
+</tbody>
+</table>
+<h2 id="limitations">Limitations<a class="headerlink" href="#limitations" title="Permanent link">&para;</a></h2>
+<ul>
+<li>Of the fifteen accelerator backends, five are tested on hardware (NVIDIA, AMD, Huawei Ascend, Apple, and the CPU row). The others (Intel Gaudi, Intel Arc, Hygon, Cambricon, Moore Threads, Neuron, TPU, Tenstorrent, Jetson, Rebellions, FuriosaAI) are implemented from the vendor tools' documented output and await a hardware run. The <a href="backends/">Backends</a> page states the status per vendor.</li>
+<li>Per-process attribution depends on what the vendor tool exposes. Apple, Neuron and Tenstorrent report no per-process memory.</li>
+<li>Per-process GPU usage on Apple Silicon is root-only; temperature and power are read without root through the SMC and IOReport.</li>
+</ul>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="installation/" class="btn btn-neutral float-right" title="Installation">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+        <span>
+          <a href="https://github.com/Bekhouche/xpustat" class="fa fa-github" style="color: #fcfcfc"> GitHub</a>
+        </span>
+    
+    
+    
+      <span><a href="installation/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = ".";</script>
+    <script src="js/theme_extra.js"></script>
+    <script src="js/theme.js"></script>
+      <script src="search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>
+
+<!--
+MkDocs version : 1.6.1
+Build Date UTC : 2026-12-03 07:21:48.145379+00:00
+-->

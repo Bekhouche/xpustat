@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><link rel="canonical" href="https://salah.bekhouche.com/xpustat/deployment/" />
+      <link rel="shortcut icon" href="../img/favicon.ico" />
+    <title>Deployment - xpustat</title>
+    <link rel="stylesheet" href="../css/theme.css" />
+    <link rel="stylesheet" href="../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Deployment";
+        var mkdocs_page_input_path = "deployment.md";
+        var mkdocs_page_url = "/xpustat/deployment/";
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href=".." class="icon icon-home"> xpustat
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="..">Overview</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../installation/">Installation</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../cli/">Command line</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../python-api/">Python API</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../device-selection/">Device selection</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../prometheus/">Prometheus</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../web-ui/">Web UI</a>
+                </li>
+              </ul>
+              <ul class="current">
+                <li class="toctree-l1 current"><a class="reference internal current" href="#">Deployment</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#container">Container</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#systemd">systemd</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#kubernetes">Kubernetes</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#grafana">Grafana</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#alerts">Alerts</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#health-check-from-a-script">Health check from a script</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#documentation-site">Documentation site</a>
+    </li>
+    </ul>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../backends/">Backends</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../contributing/">Contributing</a>
+                </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="..">xpustat</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href=".." class="icon icon-home" aria-label="Docs"></a></li>
+      <li class="breadcrumb-item active">Deployment</li>
+    <li class="wy-breadcrumbs-aside">
+          <a href="https://github.com/Bekhouche/xpustat/edit/master/docs/deployment.md" class="icon icon-github"> Edit on GitHub</a>
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="deployment">Deployment<a class="headerlink" href="#deployment" title="Permanent link">&para;</a></h1>
+<p>Everything in <code>deploy/</code> runs the one server that <code>xpustat --ui</code> and <code>xpustat --serve-prometheus</code> start: a page at <code>/</code>, device JSON at <code>/json</code>, Prometheus text at <code>/metrics</code>, the cluster payload at <code>/cluster</code>. Pick the piece that fits the machine.</p>
+<h2 id="container">Container<a class="headerlink" href="#container" title="Permanent link">&para;</a></h2>
+<pre><code class="language-bash">docker build -t xpustat -f deploy/Dockerfile .
+docker run --rm -p 9400:9400 --gpus all xpustat                        # NVIDIA, with the NVIDIA container toolkit
+docker run --rm -p 9400:9400 --gpus all xpustat --serve-prometheus 9400 --cpu   # exporter only
+</code></pre>
+<p>The image holds xpustat and psutil; the vendor tools come from the host driver. The NVIDIA runtime injects <code>nvidia-smi</code>. For AMD, base the image on a ROCm image so <code>amd-smi</code> is present and pass <code>--device=/dev/kfd --device=/dev/dri</code>. The default command is <code>--ui --host 0.0.0.0 --cpu -i 5</code>, bound to all interfaces because the page is reached through the port mapping.</p>
+<h2 id="systemd">systemd<a class="headerlink" href="#systemd" title="Permanent link">&para;</a></h2>
+<pre><code class="language-bash">sudo cp deploy/xpustat.service /etc/systemd/system/
+sudo systemctl daemon-reload &amp;&amp; sudo systemctl enable --now xpustat
+</code></pre>
+<p>The unit runs <code>xpustat --ui --host 0.0.0.0 --port 9400 --cpu -i 5 --history 1h</code> as a dynamic user with a read-only system. Change <code>ExecStart</code> for the exporter alone or for a cluster page with <code>--hosts-file /etc/xpustat/hosts</code>. Per-process names inside containers need the docker group or root.</p>
+<h2 id="kubernetes">Kubernetes<a class="headerlink" href="#kubernetes" title="Permanent link">&para;</a></h2>
+<p><code>deploy/k8s-daemonset.yaml</code> runs one exporter per node, annotated for Prometheus discovery, with <code>hostPID</code> so process names and pod attribution work, and a liveness probe that runs <code>xpustat --check</code>. The NVIDIA device plugin exposes <code>nvidia-smi</code> through the runtime with <code>NVIDIA_VISIBLE_DEVICES=all</code> and <code>NVIDIA_DRIVER_CAPABILITIES=utility</code>; no GPU is reserved.</p>
+<h2 id="grafana">Grafana<a class="headerlink" href="#grafana" title="Permanent link">&para;</a></h2>
+<p>Import <code>deploy/grafana-dashboard.json</code>. It has panels for memory, utilization, temperature, power, energy per hour, throttling and health, hosts up, and processes, with <code>host</code> and <code>vendor</code> variables. The <code>host</code> variable needs the <code>host</code> label, which the cluster exporter (<code>xpustat --ui --ssh ...</code>, see <a href="../web-ui/#one-scrape-for-the-cluster">Web UI</a>) adds; for per-node exporters, add it with Prometheus relabeling.</p>
+<h2 id="alerts">Alerts<a class="headerlink" href="#alerts" title="Permanent link">&para;</a></h2>
+<p><code>xpustat --ui --alert-url https://hooks.example/...</code> POSTs new alerts as JSON (<code>{"source", "time", "alerts": [...], "text"}</code>) and re-sends a still-active one after <code>--alert-cooldown</code> seconds (default 1800). For a cron job or a probe, <code>xpustat --check</code> prints the alerts and exits 1 when there is any; <code>--max-temp</code>, <code>--min-free</code> and <code>--no-alert-throttle</code> set the thresholds, and <code>--hosts</code> or <code>--ssh</code> check other machines.</p>
+<h2 id="health-check-from-a-script">Health check from a script<a class="headerlink" href="#health-check-from-a-script" title="Permanent link">&para;</a></h2>
+<pre><code class="language-bash">xpustat --check --max-temp 80 --min-free 2000 &amp;&amp; echo &quot;all clear&quot;
+xpustat --check --ssh node1 node2 --json | jq '.[] | select(.level == &quot;critical&quot;)'
+</code></pre>
+<h2 id="documentation-site">Documentation site<a class="headerlink" href="#documentation-site" title="Permanent link">&para;</a></h2>
+<p><code>mkdocs gh-deploy</code> is run by CI on every push to <code>main</code>, so the docs are at the repository's GitHub Pages address.</p>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../web-ui/" class="btn btn-neutral float-left" title="Web UI"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../backends/" class="btn btn-neutral float-right" title="Backends">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+        <span>
+          <a href="https://github.com/Bekhouche/xpustat" class="fa fa-github" style="color: #fcfcfc"> GitHub</a>
+        </span>
+    
+    
+      <span><a href="../web-ui/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../backends/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "..";</script>
+    <script src="../js/theme_extra.js"></script>
+    <script src="../js/theme.js"></script>
+      <script src="../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

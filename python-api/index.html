@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><link rel="canonical" href="https://salah.bekhouche.com/xpustat/python-api/" />
+      <link rel="shortcut icon" href="../img/favicon.ico" />
+    <title>Python API - xpustat</title>
+    <link rel="stylesheet" href="../css/theme.css" />
+    <link rel="stylesheet" href="../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Python API";
+        var mkdocs_page_input_path = "python-api.md";
+        var mkdocs_page_url = "/xpustat/python-api/";
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href=".." class="icon icon-home"> xpustat
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="..">Overview</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../installation/">Installation</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../cli/">Command line</a>
+                </li>
+              </ul>
+              <ul class="current">
+                <li class="toctree-l1 current"><a class="reference internal current" href="#">Python API</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#querying">Querying</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#query_allparalleltrue-vendorsnone-max_agenone-include_cpufalse">query_all(parallel=True, vendors=None, max_age=None, include_cpu=False)</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#queryvendor">query(vendor)</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#vendorstatcollectionnew_query">&lt;Vendor&gt;StatCollection.new_query()</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#xpustatcollection">XPUStatCollection</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#per-vendor-collections">Per-vendor collections</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#device-objects">Device objects</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#common-fields">Common fields</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#processinfo">ProcessInfo</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#vendor-specific-fields">Vendor-specific fields</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#json-output">JSON output</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#other-exports">Other exports</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#sampling-while-your-code-runs">Sampling while your code runs</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#training-framework-callbacks">Training-framework callbacks</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#alerts">Alerts</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#cluster-helpers">Cluster helpers</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#json-schema">JSON Schema</a>
+    </li>
+    </ul>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../device-selection/">Device selection</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../prometheus/">Prometheus</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../web-ui/">Web UI</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../deployment/">Deployment</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../backends/">Backends</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../contributing/">Contributing</a>
+                </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="..">xpustat</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href=".." class="icon icon-home" aria-label="Docs"></a></li>
+      <li class="breadcrumb-item active">Python API</li>
+    <li class="wy-breadcrumbs-aside">
+          <a href="https://github.com/Bekhouche/xpustat/edit/master/docs/python-api.md" class="icon icon-github"> Edit on GitHub</a>
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="python-api">Python API<a class="headerlink" href="#python-api" title="Permanent link">&para;</a></h1>
+<pre><code class="language-python">import xpustat
+
+stats = xpustat.query_all()
+for dev in stats:
+    print(dev.vendor, dev.name, dev.mem_used_mb, &quot;/&quot;, dev.mem_total_mb, &quot;MB&quot;)
+</code></pre>
+<h2 id="querying">Querying<a class="headerlink" href="#querying" title="Permanent link">&para;</a></h2>
+<h3 id="query_allparalleltrue-vendorsnone-max_agenone-include_cpufalse"><code>query_all(parallel=True, vendors=None, max_age=None, include_cpu=False)</code><a class="headerlink" href="#query_allparalleltrue-vendorsnone-max_agenone-include_cpufalse" title="Permanent link">&para;</a></h3>
+<p>Queries every backend and returns an <code>XPUStatCollection</code>. With <code>parallel=True</code> the backends run in a thread pool; <code>parallel=False</code> runs them one after another, which is easier to debug. <code>vendors</code> restricts the query to a list of vendor keys; the other vendors come back empty. <code>max_age</code> returns the previous result when it is at most that many seconds old and was made with the same <code>vendors</code>; it is meant for exporters and loops that poll faster than the vendor tools answer. <code>include_cpu=True</code> also reads the host CPU and memory into <code>stats.cpu</code>; it is off by default because the CPU is not an accelerator and the first reading in a process samples utilization for 0.1 s.</p>
+<p>A backend whose tool is missing, or whose query raises, contributes an empty collection. <code>query_all</code> itself does not raise for vendor problems.</p>
+<h3 id="queryvendor"><code>query(vendor)</code><a class="headerlink" href="#queryvendor" title="Permanent link">&para;</a></h3>
+<p>Queries one vendor and returns its collection, for example <code>NvidiaGPUStatCollection</code>. Raises <code>ValueError</code> for an unknown key.</p>
+<h3 id="vendorstatcollectionnew_query"><code>&lt;Vendor&gt;StatCollection.new_query()</code><a class="headerlink" href="#vendorstatcollectionnew_query" title="Permanent link">&para;</a></h3>
+<p>The same, called on the class directly: <code>xpustat.AppleGPUStatCollection.new_query()</code>.</p>
+<h2 id="xpustatcollection"><code>XPUStatCollection</code><a class="headerlink" href="#xpustatcollection" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Member</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>stats.nvidia</code>, <code>stats.amd</code>, ... <code>stats.tenstorrent</code></td>
+<td>the per-vendor collection</td>
+</tr>
+<tr>
+<td><code>stats.cpu</code></td>
+<td>the host CPU, one element when queried with <code>include_cpu=True</code>, else empty</td>
+</tr>
+<tr>
+<td><code>stats["amd"]</code></td>
+<td>the same by key; <code>KeyError</code> for an unknown key</td>
+</tr>
+<tr>
+<td><code>for dev in stats</code></td>
+<td>every device, in vendor order</td>
+</tr>
+<tr>
+<td><code>len(stats)</code>, <code>bool(stats)</code></td>
+<td>total device count</td>
+</tr>
+<tr>
+<td><code>stats.all_devices()</code></td>
+<td>the flat list</td>
+</tr>
+<tr>
+<td><code>stats.to_dict()</code></td>
+<td>JSON-ready dict keyed by vendor</td>
+</tr>
+<tr>
+<td><code>stats.to_json(indent=2, metadata=False)</code></td>
+<td>the dict as a string; with <code>metadata=True</code> it is wrapped with <code>hostname</code>, <code>query_time</code> and <code>xpustat_version</code></td>
+</tr>
+</tbody>
+</table>
+<p>The constructor takes the eight original vendor collections as positional arguments and those added later (<code>apple</code>, <code>neuron</code>, <code>tpu</code>, <code>tenstorrent</code>, <code>jetson</code>, and any registered plugin) as keyword arguments that default to empty, so code that built a collection by hand for version 0.2 keeps working.</p>
+<h2 id="per-vendor-collections">Per-vendor collections<a class="headerlink" href="#per-vendor-collections" title="Permanent link">&para;</a></h2>
+<p>Each vendor collection is a list-like object: <code>len()</code>, iteration and indexing (<code>stats.nvidia[0]</code>) work, and <code>to_dict()</code> returns the device list under a vendor-specific key (<code>gpus</code>, <code>npus</code>, <code>aips</code>, <code>dcus</code>, <code>mlus</code>, <code>devices</code>, <code>chips</code>). NVIDIA, AMD and Apple collections carry a <code>backend</code> attribute naming the path that produced them: <code>"pynvml"</code>, <code>"amdsmi"</code>, <code>"iokit"</code>, <code>"subprocess"</code> or <code>"none"</code>.</p>
+<h2 id="device-objects">Device objects<a class="headerlink" href="#device-objects" title="Permanent link">&para;</a></h2>
+<h3 id="common-fields">Common fields<a class="headerlink" href="#common-fields" title="Permanent link">&para;</a></h3>
+<p>Every device object has these, whatever the vendor. They are provided by <code>DeviceMixin</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>vendor</code></td>
+<td><code>str</code></td>
+<td>vendor key, e.g. <code>"nvidia"</code></td>
+</tr>
+<tr>
+<td><code>name</code></td>
+<td><code>str</code></td>
+<td>device name as the vendor tool reports it</td>
+</tr>
+<tr>
+<td><code>device_index</code></td>
+<td><code>int</code></td>
+<td>physical index as the vendor tool reports it</td>
+</tr>
+<tr>
+<td><code>index_label</code></td>
+<td><code>str</code></td>
+<td>display form of the index; <code>"0"</code> or <code>"0:1"</code> for vendors addressed as card:chip (Huawei, Cambricon)</td>
+</tr>
+<tr>
+<td><code>mem_used_mb</code></td>
+<td><code>int</code></td>
+<td>memory in use, MB</td>
+</tr>
+<tr>
+<td><code>mem_total_mb</code></td>
+<td><code>int</code></td>
+<td>total memory, MB</td>
+</tr>
+<tr>
+<td><code>mem_free_mb</code></td>
+<td><code>int</code></td>
+<td>free memory, MB; <code>mem_total_mb - mem_used_mb</code> unless the vendor provides a better number (Apple does)</td>
+</tr>
+<tr>
+<td><code>processes</code></td>
+<td><code>list[ProcessInfo]</code></td>
+<td>processes using the device; empty when the vendor tool does not report them</td>
+</tr>
+<tr>
+<td><code>framework_index</code></td>
+<td><code>int</code> or <code>None</code></td>
+<td>the index the ML framework will see after <code>*_VISIBLE_DEVICES</code>; <code>None</code> when hidden</td>
+</tr>
+<tr>
+<td><code>torch_device</code></td>
+<td><code>str</code> or <code>None</code></td>
+<td><code>torch.device</code> string, e.g. <code>"cuda:1"</code>; <code>None</code> when the vendor has no PyTorch backend or the device is hidden</td>
+</tr>
+<tr>
+<td><code>ray_resource</code></td>
+<td><code>str</code> or <code>None</code></td>
+<td>Ray resource name, e.g. <code>"GPU"</code>, <code>"NPU"</code>, <code>"neuron_cores"</code></td>
+</tr>
+<tr>
+<td><code>k8s_resource</code></td>
+<td><code>str</code> or <code>None</code></td>
+<td>Kubernetes extended-resource name, e.g. <code>"nvidia.com/gpu"</code>; <code>None</code> where unconfirmed</td>
+</tr>
+<tr>
+<td><code>to_dict()</code></td>
+<td><code>dict</code></td>
+<td>JSON-ready representation</td>
+</tr>
+</tbody>
+</table>
+<p><code>util_pct</code>, <code>temp_c</code> and <code>power_w</code> are present on most vendors but not all; read them with <code>getattr(dev, "util_pct", None)</code> in vendor-neutral code. Huawei names its utilization <code>ai_core_pct</code>.</p>
+<h3 id="processinfo"><code>ProcessInfo</code><a class="headerlink" href="#processinfo" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pid</code></td>
+<td>process id</td>
+</tr>
+<tr>
+<td><code>username</code></td>
+<td>owner, <code>"?"</code> when the process has exited or is not readable</td>
+</tr>
+<tr>
+<td><code>command</code></td>
+<td>executable basename from <code>psutil</code>, or the vendor tool's name for the process when <code>psutil</code> cannot read it</td>
+</tr>
+<tr>
+<td><code>gpu_mem_mb</code></td>
+<td>device memory used by that process, <code>None</code> when not reported</td>
+</tr>
+<tr>
+<td><code>sm_pct</code>, <code>mem_pct</code>, <code>enc_pct</code>, <code>dec_pct</code></td>
+<td>the process's own compute, memory-bandwidth, encoder and decoder utilization; NVIDIA only, <code>None</code> elsewhere</td>
+</tr>
+<tr>
+<td><code>cmdline</code></td>
+<td>full command line when readable</td>
+</tr>
+<tr>
+<td><code>rss_mb</code>, <code>cpu_pct</code></td>
+<td>host resident memory and CPU usage of the process; <code>cpu_pct</code> is measured since the previous query in the same Python process, so the first reading for a process is <code>None</code></td>
+</tr>
+<tr>
+<td><code>container</code></td>
+<td><code>docker:&lt;12 hex&gt;</code>, <code>containerd:&lt;id&gt;</code>, <code>podman:&lt;id&gt;</code>, <code>pod:&lt;uid&gt;</code> or <code>slurm:&lt;jobid&gt;</code> from the process's cgroup; <code>None</code> on the bare host or outside Linux</td>
+</tr>
+</tbody>
+</table>
+<h3 id="vendor-specific-fields">Vendor-specific fields<a class="headerlink" href="#vendor-specific-fields" title="Permanent link">&para;</a></h3>
+<p>The index attribute is the first entry of each row. These are the keys of <code>to_dict()</code> beyond the common ones.</p>
+<table>
+<thead>
+<tr>
+<th>Vendor</th>
+<th>Class</th>
+<th>Fields</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>nvidia</td>
+<td><code>NvidiaGPUStat</code></td>
+<td><code>gpu_index</code>, <code>uuid</code>, <code>cuda_cc</code>, <code>util_pct</code>, <code>temp_c</code>, <code>power_w</code>, <code>power_limit_w</code>, <code>fan_pct</code>, <code>clock_sm_mhz</code>, <code>clock_mem_mhz</code>, <code>clock_max_sm_mhz</code>, <code>enc_pct</code>, <code>dec_pct</code>, <code>ecc_uncorrected</code>, <code>ecc_corrected</code>, <code>pstate</code>, <code>throttle_reasons</code> (<code>idle</code>, <code>app_clocks</code>, <code>power_cap</code>, <code>hw_slowdown</code>, <code>sync_boost</code>, <code>sw_thermal</code>, <code>hw_thermal</code>, <code>hw_power_brake</code>, <code>display_clocks</code>), <code>throttled</code>, <code>healthy</code>, <code>energy_j</code> (NVML only), <code>pcie_gen</code>, <code>pcie_width</code>, <code>mig_instances</code> (list of <code>MIGInstanceStat</code>: <code>parent_index</code>, <code>uuid</code>, <code>gpu_instance_id</code>, <code>compute_instance_id</code>, <code>profile</code>, memory, processes; full data on the NVML path, inventory only from <code>nvidia-smi -L</code>)</td>
+</tr>
+<tr>
+<td>jetson</td>
+<td><code>JetsonGPUStat</code></td>
+<td><code>gpu_index</code>, <code>util_pct</code>, <code>temp_c</code>, <code>power_w</code>, <code>power_rail</code>, <code>unified_memory</code> (always true: RAM is shared with the CPU), <code>engines</code> (NVENC, NVDEC, NVJPG, DLA, PVA, EMC: frequency, <code>off</code>, or load percent), <code>power_mode</code> from <code>nvpmodel</code></td>
+</tr>
+<tr>
+<td>rebellions</td>
+<td><code>RebellionsNPUStat</code></td>
+<td><code>npu_index</code>, <code>uuid</code>, <code>device_node</code>, <code>bus_id</code>, <code>fw_version</code>, <code>location</code>, <code>util_pct</code>, <code>temp_c</code>, <code>power_w</code>, <code>pstate</code>, <code>status</code>, <code>healthy</code>; processes from <code>contexts</code> with their allocation and utilization</td>
+</tr>
+<tr>
+<td>furiosa</td>
+<td><code>FuriosaNPUStat</code></td>
+<td><code>npu_index</code>, <code>arch</code>, <code>uuid</code>, <code>serial</code>, <code>firmware</code>, <code>bus_id</code>, <code>util_pct</code> (mean over processing elements), <code>pe_util_pct</code> (list, one value per processing element), <code>temp_c</code>, <code>power_w</code>, <code>clock_mhz</code>, <code>governor</code>, <code>liveness</code>, <code>healthy</code></td>
+</tr>
+<tr>
+<td>cpu</td>
+<td><code>CPUStat</code></td>
+<td><code>cpu_index</code>, <code>arch</code>, <code>cores_physical</code>, <code>cores_logical</code>, <code>core_layout</code> (<code>4P+6E</code> on Apple Silicon), <code>sockets</code>, <code>numa_nodes</code>, <code>freq_mhz</code>, <code>freq_max_mhz</code>, <code>util_pct</code>, <code>per_core_pct</code> (<code>None</code> when unreadable), <code>load_avg</code>, <code>swap_used_mb</code>, <code>swap_total_mb</code>, <code>temp_c</code> (Linux sensors), <code>power_w</code> (Linux RAPL when readable), <code>cgroup_cpu_limit</code>, <code>cgroup_mem_limit_mb</code>. Memory is system RAM; <code>mem_free_mb</code> is the available figure. Processes are the top five by resident memory, RSS in <code>gpu_mem_mb</code>. <code>torch_device</code> is <code>cpu</code>, <code>ray_resource</code> <code>CPU</code>, <code>k8s_resource</code> <code>cpu</code>.</td>
+</tr>
+<tr>
+<td>amd</td>
+<td><code>AMDGPUStat</code></td>
+<td><code>gpu_index</code>, <code>gfx_target</code>, <code>util_pct</code>, <code>temp_c</code>, <code>power_w</code>, <code>power_limit_w</code>, <code>fan_pct</code>, <code>fan_rpm</code>, <code>clock_gfx_mhz</code>, <code>clock_max_gfx_mhz</code>, <code>clock_mem_mhz</code>, <code>mem_util_pct</code>, <code>temp_hotspot_c</code>, <code>temp_mem_c</code>, <code>ecc_uncorrected</code>, <code>ecc_corrected</code>, <code>throttled</code>, <code>healthy</code>, <code>perf_level</code>, <code>energy_j</code> (MI series), <code>pcie_gen</code>, <code>pcie_width</code>, <code>bdf</code></td>
+</tr>
+<tr>
+<td>gaudi</td>
+<td><code>GaudiAIPStat</code></td>
+<td><code>aip_index</code></td>
+</tr>
+<tr>
+<td>intel</td>
+<td><code>IntelGPUStat</code></td>
+<td><code>device_id</code></td>
+</tr>
+<tr>
+<td>huawei</td>
+<td><code>HuaweiNPUStat</code></td>
+<td><code>npu_id</code>, <code>chip_id</code>, <code>health</code>, <code>temp_c</code>, <code>power_w</code>, <code>ai_core_pct</code>, <code>card_type</code></td>
+</tr>
+<tr>
+<td>hygon</td>
+<td><code>HygonDCUStat</code></td>
+<td><code>card_index</code></td>
+</tr>
+<tr>
+<td>cambricon</td>
+<td><code>CambriconMLUStat</code></td>
+<td><code>card_id</code>, <code>chip_id</code></td>
+</tr>
+<tr>
+<td>moorethreads</td>
+<td><code>MooreThreadsGPUStat</code></td>
+<td><code>gpu_id</code></td>
+</tr>
+<tr>
+<td>apple</td>
+<td><code>AppleGPUStat</code></td>
+<td><code>gpu_index</code>, <code>gpu_cores</code>, <code>unified_memory</code>, <code>util_pct</code>, <code>temp_c</code>, <code>power_w</code>, <code>ane_power_w</code> (sensors read in-process, no sudo)</td>
+</tr>
+<tr>
+<td>neuron</td>
+<td><code>NeuronDeviceStat</code></td>
+<td><code>neuron_device</code>, <code>nc_count</code>, <code>neuroncore_ids</code>, <code>bdf</code>; <code>util_pct</code> is always <code>None</code>, <code>mem_used_mb</code> is always 0</td>
+</tr>
+<tr>
+<td>tpu</td>
+<td><code>TPUChipStat</code></td>
+<td><code>device_id</code>, <code>device_path</code>, <code>util_pct</code> (TensorCore duty cycle), <code>hbm_bw_util_pct</code></td>
+</tr>
+<tr>
+<td>tenstorrent</td>
+<td><code>TenstorrentDeviceStat</code></td>
+<td><code>tt_device</code>, <code>bus_id</code>, <code>board_id</code>, <code>temp_c</code>, <code>power_w</code>, <code>board_power_w</code>, <code>aiclk_mhz</code>; memory fields are always 0</td>
+</tr>
+</tbody>
+</table>
+<h2 id="json-output">JSON output<a class="headerlink" href="#json-output" title="Permanent link">&para;</a></h2>
+<p><code>stats.to_dict()</code> and <code>xpustat --json</code> produce one list per vendor key. Every vendor key is present, with an empty list for vendors not found, so consumers can rely on the shape. The one exception is <code>cpu</code>, which appears only when the CPU was queried (<code>include_cpu=True</code> or <code>--cpu</code>), so that accelerator-only output keeps its 0.3.0 shape.</p>
+<pre><code class="language-json">{
+  &quot;nvidia&quot;: [
+    {
+      &quot;gpu_index&quot;: 0,
+      &quot;uuid&quot;: &quot;GPU-33e0a3e4-1cd8-aa3c-bbfc-2718461c2a32&quot;,
+      &quot;name&quot;: &quot;NVIDIA L4&quot;,
+      &quot;cuda_cc&quot;: &quot;8.9&quot;,
+      &quot;mem_used_mb&quot;: 5887,
+      &quot;mem_total_mb&quot;: 23034,
+      &quot;mem_free_mb&quot;: 17147,
+      &quot;util_pct&quot;: 34,
+      &quot;temp_c&quot;: 61,
+      &quot;power_w&quot;: 47.7,
+      &quot;power_limit_w&quot;: 72.0,
+      &quot;processes&quot;: [
+        {&quot;pid&quot;: 493828, &quot;username&quot;: &quot;salah&quot;, &quot;command&quot;: &quot;python&quot;, &quot;gpu_mem_mb&quot;: 5864}
+      ]
+    }
+  ],
+  &quot;amd&quot;: [],
+  &quot;gaudi&quot;: [],
+  &quot;intel&quot;: [],
+  &quot;huawei&quot;: [],
+  &quot;hygon&quot;: [],
+  &quot;cambricon&quot;: [],
+  &quot;moorethreads&quot;: [],
+  &quot;apple&quot;: [],
+  &quot;neuron&quot;: [],
+  &quot;tpu&quot;: [],
+  &quot;tenstorrent&quot;: []
+}
+</code></pre>
+<p>The example is assembled from a query on a host with L4 GPUs; the numbers are illustrative. <code>mem_free_mb</code> was added in 0.3.0; the other keys are unchanged from 0.2.0.</p>
+<h2 id="other-exports">Other exports<a class="headerlink" href="#other-exports" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Page</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pick_device</code>, <code>visible_devices_env</code>, <code>visible_indices</code>, <code>framework_index</code>, <code>torch_device</code>, <code>TORCH_DEVICE_TYPE</code>, <code>VISIBLE_DEVICES_ENV</code>, <code>RAY_RESOURCE</code>, <code>K8S_RESOURCE</code></td>
+<td><a href="../device-selection/">Device selection</a></td>
+</tr>
+<tr>
+<td><code>register_backend</code>, <code>unregister_backend</code>, <code>DeviceMixin</code></td>
+<td><a href="../contributing/#plugin-backends">Contributing</a></td>
+</tr>
+<tr>
+<td><code>xpustat.remote.query_hosts</code>, <code>query_ssh</code>, <code>RemoteHost</code></td>
+<td>other machines, see <a href="../cli/#several-machines">Command line</a></td>
+</tr>
+<tr>
+<td><code>xpustat.doctor.diagnose</code>, <code>format_report</code></td>
+<td>the diagnostics behind <code>--doctor</code></td>
+</tr>
+<tr>
+<td><code>xpustat.capture.capture</code></td>
+<td>the raw-output capture behind <code>--capture</code></td>
+</tr>
+<tr>
+<td><code>to_prometheus</code>, <code>xpustat.prometheus.serve</code></td>
+<td><a href="../prometheus/">Prometheus</a></td>
+</tr>
+<tr>
+<td><code>__version__</code></td>
+<td>the version string</td>
+</tr>
+</tbody>
+</table>
+<h2 id="sampling-while-your-code-runs">Sampling while your code runs<a class="headerlink" href="#sampling-while-your-code-runs" title="Permanent link">&para;</a></h2>
+<pre><code class="language-python">import xpustat
+
+with xpustat.monitor(interval=2.0) as mon:      # samples on a thread, never on yours
+    train()
+mon.peak(&quot;mem_used_mb&quot;)          # {&quot;nvidia/0&quot;: 20480, ...} over the run
+mon.mean(&quot;util_pct&quot;)
+mon.summary()                    # samples, errors, peaks and means per device
+mon.frames[-1].nvidia[0]         # the last collection
+
+for stats in xpustat.monitor(interval=1.0, count=10):   # as an iterator
+    print(stats.nvidia[0].util_pct)
+</code></pre>
+<p><code>xpustat.flatten(stats)</code> turns one collection into a flat <code>{"xpustat/nvidia/0/mem_used_mb": 20480, ...}</code> dict, the shape loggers want. <code>Monitor(query=...)</code> takes a custom callable for tests.</p>
+<h2 id="training-framework-callbacks">Training-framework callbacks<a class="headerlink" href="#training-framework-callbacks" title="Permanent link">&para;</a></h2>
+<pre><code class="language-python">from xpustat.callbacks import HFTrainerCallback, LightningCallback, KerasCallback
+
+Trainer(..., callbacks=[HFTrainerCallback(sinks=[&quot;tensorboard&quot;], interval=5)])
+L.Trainer(callbacks=[LightningCallback(sinks=[&quot;wandb&quot;], every_n_batches=50)])
+model.fit(x, y, callbacks=[KerasCallback(sinks=[&quot;print&quot;])])
+</code></pre>
+<p>Each callback samples the devices on a timer and writes the flat metrics at the framework's logging points: <code>on_log</code> for transformers (plus a <code>xpustat/summary/...</code> block at the end), every <em>n</em> batches for Lightning (through <code>trainer.logger</code> when no sinks are given) and Keras (also into <code>logs</code> at epoch end); <code>every_n_batches</code> below 1 raises <code>ValueError</code> when the callback is built. Sinks: <code>"tensorboard"</code> or <code>"tensorboard:DIR"</code>, <code>"wandb"</code>, <code>"mlflow"</code>, <code>"print"</code>, a <code>SummaryWriter</code>, or any callable <code>(metrics, step)</code>. The frameworks are imported only when a callback is constructed, and a failing sink never raises into the training loop. <code>xpustat.callbacks.MetricLogger</code> is the piece underneath for any other loop.</p>
+<h2 id="alerts">Alerts<a class="headerlink" href="#alerts" title="Permanent link">&para;</a></h2>
+<pre><code class="language-python">alerts = xpustat.check(xpustat.query_all(), xpustat.Thresholds(max_temp_c=80, min_free_mb=2000))
+for a in alerts:
+    print(a.level, a.host, a.vendor, a.index, a.message)
+</code></pre>
+<p><code>xpustat.evaluate_alerts(hosts, thresholds)</code> takes a <code>/cluster</code> host list. <code>xpustat.alerts.Notifier(url, cooldown=1800).notify(alerts)</code> POSTs the new ones to a webhook. An alert is re-sent after the cooldown, or at once when its level rises from warning to critical; an alert that clears and returns is re-sent only if it stayed clear for <code>grace</code> seconds (default 5 minutes, or the cooldown when shorter), so a value flapping around a threshold does not flood the hook; one whose POST failed is tried again on the next call. <code>xpustat.alerts.format_alerts(alerts)</code> is the <code>--check</code> text.</p>
+<h2 id="cluster-helpers">Cluster helpers<a class="headerlink" href="#cluster-helpers" title="Permanent link">&para;</a></h2>
+<p><code>xpustat.pick_remote(hosts, n=2, vendor="nvidia", by="mem_free", min_free_mb=0)</code> ranks every device of every reachable host in a <code>/cluster</code> host list (from <code>xpustat.ui.ClusterCollector.hosts()</code>, <code>xpustat.remote.query_ssh</code> or a <code>--hosts</code>/<code>--ssh --json</code> output) and returns dicts with <code>host</code>, <code>hostname</code>, <code>vendor</code>, <code>index</code>, <code>name</code>, memory, <code>torch_device</code> and the single-device <code>env</code> assignment (the card index for Huawei and Cambricon, whose <code>index</code> is <code>card:chip</code>; the NeuronCore ids for Neuron). <code>xpustat.to_prometheus_hosts(hosts)</code> renders the same list as Prometheus text with a <code>host</code> label.</p>
+<h2 id="json-schema">JSON Schema<a class="headerlink" href="#json-schema" title="Permanent link">&para;</a></h2>
+<p><code>xpustat --schema</code> prints a JSON Schema (draft 2020-12) for the payload: the <code>devices</code> map of <code>--json</code> or the metadata wrapper of <code>--json --meta</code>, one object schema per vendor, with the process object under <code>$defs</code>. <code>xpustat.json_schema()</code> returns it and <code>xpustat.validate_payload(payload)</code> returns a list of problems without any dependency. A test instantiates every vendor class and compares its <code>to_dict()</code> keys with the schema, which is how "keys stay stable" is enforced. Backends that cannot attribute memory to processes (Gaudi, Intel, Huawei, Hygon, Cambricon, Moore Threads) have no <code>processes</code> key.</p>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../cli/" class="btn btn-neutral float-left" title="Command line"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../device-selection/" class="btn btn-neutral float-right" title="Device selection">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+        <span>
+          <a href="https://github.com/Bekhouche/xpustat" class="fa fa-github" style="color: #fcfcfc"> GitHub</a>
+        </span>
+    
+    
+      <span><a href="../cli/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../device-selection/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "..";</script>
+    <script src="../js/theme_extra.js"></script>
+    <script src="../js/theme.js"></script>
+      <script src="../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

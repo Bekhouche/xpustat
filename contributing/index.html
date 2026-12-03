@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><link rel="canonical" href="https://salah.bekhouche.com/xpustat/contributing/" />
+      <link rel="shortcut icon" href="../img/favicon.ico" />
+    <title>Contributing - xpustat</title>
+    <link rel="stylesheet" href="../css/theme.css" />
+    <link rel="stylesheet" href="../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Contributing";
+        var mkdocs_page_input_path = "contributing.md";
+        var mkdocs_page_url = "/xpustat/contributing/";
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href=".." class="icon icon-home"> xpustat
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="..">Overview</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../installation/">Installation</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../cli/">Command line</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../python-api/">Python API</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../device-selection/">Device selection</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../prometheus/">Prometheus</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../web-ui/">Web UI</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../deployment/">Deployment</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../backends/">Backends</a>
+                </li>
+              </ul>
+              <ul class="current">
+                <li class="toctree-l1 current"><a class="reference internal current" href="#">Contributing</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#issues-and-pull-requests">Issues and pull requests</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#running-the-tests">Running the tests</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#hardware-test-scripts">Hardware test scripts</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#adding-a-backend">Adding a backend</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#plugin-backends">Plugin backends</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#conventions">Conventions</a>
+    </li>
+    </ul>
+                </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="..">xpustat</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href=".." class="icon icon-home" aria-label="Docs"></a></li>
+      <li class="breadcrumb-item active">Contributing</li>
+    <li class="wy-breadcrumbs-aside">
+          <a href="https://github.com/Bekhouche/xpustat/edit/master/docs/contributing.md" class="icon icon-github"> Edit on GitHub</a>
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="contributing">Contributing<a class="headerlink" href="#contributing" title="Permanent link">&para;</a></h1>
+<h2 id="issues-and-pull-requests">Issues and pull requests<a class="headerlink" href="#issues-and-pull-requests" title="Permanent link">&para;</a></h2>
+<p>Every change starts with an issue and lands through a pull request; <code>main</code> accepts no direct pushes. Open the issue with one of the forms (bug report, hardware report or feature request), work on a branch, and open a pull request whose description says <code>Closes #&lt;issue&gt;</code>. The pull request merges once the CI jobs pass on Linux, macOS and Windows and every review conversation is resolved. Merges are squash or rebase, so <code>main</code> keeps a linear history.</p>
+<h2 id="running-the-tests">Running the tests<a class="headerlink" href="#running-the-tests" title="Permanent link">&para;</a></h2>
+<p>The unit tests need <code>pytest</code> and <code>psutil</code> and no hardware; vendor outputs are replayed from fixtures.</p>
+<pre><code class="language-bash">pip install -e . pytest
+python -m pytest tests -q
+</code></pre>
+<p>With <code>uv</code>, nothing needs to be installed in the environment:</p>
+<pre><code class="language-bash">uv run --no-project --with pytest --with psutil python -m pytest tests -q
+</code></pre>
+<p>One test is macOS-only (it compares the IOKit and <code>ioreg</code> paths on the same machine) and is skipped elsewhere.</p>
+<h2 id="hardware-test-scripts">Hardware test scripts<a class="headerlink" href="#hardware-test-scripts" title="Permanent link">&para;</a></h2>
+<p><code>vendor_devices_tests/test_&lt;vendor&gt;.py</code> queries one backend on the current machine and prints the devices and the JSON. The scripts add the checkout to <code>sys.path</code>, so they run from a clone without installing:</p>
+<pre><code class="language-bash">python vendor_devices_tests/test_amd.py
+</code></pre>
+<p>If a backend marked untested in <a href="../backends/">Backends</a> produces correct output on your hardware, open a hardware report with the script output, the vendor tool version and the device name, so the status can be updated. Attach the zip from <code>xpustat --capture</code> as well, after reading it: the raw tool output becomes the fixture of a parser test, so the backend stays correct after later changes.</p>
+<h2 id="adding-a-backend">Adding a backend<a class="headerlink" href="#adding-a-backend" title="Permanent link">&para;</a></h2>
+<p>A backend is one module with two classes and a parser. Use <code>xpustat/moorethreads.py</code> as the smallest example and <code>xpustat/apple.py</code> as an example with a fast path and a fallback.</p>
+<ol>
+<li><strong>The stat class.</strong> Subclass <code>DeviceMixin</code> from <code>xpustat/_device.py</code>, set <code>vendor</code> to the key and <code>_index_attr</code> to the name of the attribute holding the physical index (<code>_sub_index_attr</code> as well when devices are addressed as card:chip). Store at least <code>name</code>, <code>mem_used_mb</code> and <code>mem_total_mb</code> as integers and <code>processes</code> as a list of <code>ProcessInfo</code>. Fields the tool cannot report are <code>None</code>, not guessed. <code>to_dict()</code> lists the vendor fields plus <code>mem_free_mb</code>.</li>
+<li><strong>The collection class.</strong> Hold the list, implement <code>to_dict</code>, <code>__len__</code>, <code>__iter__</code>, <code>__getitem__</code> and <code>__repr__</code>, and a <code>new_query()</code> classmethod. <code>new_query</code> checks <code>shutil.which</code> for the tool, runs it with <code>subprocess.run(..., capture_output=True, timeout=...)</code>, catches <code>FileNotFoundError</code> and <code>subprocess.TimeoutExpired</code>, and returns an empty collection on any failure. If the tool needs several calls, submit them to a <code>ThreadPoolExecutor</code> so they run concurrently.</li>
+<li><strong>The parser.</strong> A module-level function that takes the tool's text and returns a list of stat objects, with no subprocess inside, so it can be tested from a fixture. Skip malformed entries rather than raising.</li>
+<li><strong>Registration.</strong> Add the module to <code>xpustat/xpu.py</code>: the import, the <code>AnyDeviceStat</code> union, a keyword argument with a <code>None</code> default on <code>XPUStatCollection.__init__</code>, <code>all_devices</code>, <code>to_dict</code> and the <code>_BACKENDS</code> list; then the exports in <code>xpustat/__init__.py</code>.</li>
+<li><strong>CLI.</strong> Add a colour and a label of at most six characters to <code>_VENDORS</code> in <code>xpustat/cli.py</code> and a branch in <code>_fields</code> returning the index string, name, architecture tag, memory, utilization, temperature, power and processes.</li>
+<li><strong>Framework mapping.</strong> Add the vendor to <code>TORCH_DEVICE_TYPE</code> and <code>VISIBLE_DEVICES_ENV</code> in <code>xpustat/_device.py</code>, with <code>None</code> and an empty tuple when there is no PyTorch backend or no visible-devices variable.</li>
+<li><strong>Tests and docs.</strong> A parser test from a captured output in <code>tests/test_vendors.py</code>, the <code>to_dict</code> key in <code>tests/test_xpu.py</code>, a script in <code>vendor_devices_tests/</code>, a row in the README table and a section in <a href="../backends/">Backends</a> stating the command, the fields and what is not reported.</li>
+</ol>
+<p>Keep the existing JSON keys and constructor signatures unchanged; new fields are added, not renamed.</p>
+<h2 id="plugin-backends">Plugin backends<a class="headerlink" href="#plugin-backends" title="Permanent link">&para;</a></h2>
+<p>A vendor can live outside this repository. Expose the collection class as an entry point:</p>
+<pre><code class="language-toml">[project.entry-points.&quot;xpustat.backends&quot;]
+acme = &quot;xpustat_acme:AcmeStatCollection&quot;
+</code></pre>
+<p>or register it at runtime with <code>xpustat.register_backend("acme", AcmeStatCollection)</code>. The key must be a lowercase identifier that is not a built-in vendor. The contract is the one in the steps above: <code>AcmeStatCollection([])</code> is empty, <code>AcmeStatCollection.new_query()</code> never raises, instances support <code>len()</code>, iteration, indexing and <code>to_dict()</code> with one list under a key of your choice, and each device subclasses <code>xpustat.DeviceMixin</code> with <code>vendor</code> and <code>_index_attr</code> set. Plugins get a generic CLI label (the first six letters of the key, upper case); add the key to <code>TORCH_DEVICE_TYPE</code>, <code>VISIBLE_DEVICES_ENV</code>, <code>RAY_RESOURCE</code> and <code>K8S_RESOURCE</code> from your package if the vendor has them. A plugin that fails to import is skipped; set <code>XPUSTAT_DEBUG=1</code> to see why.</p>
+<h2 id="conventions">Conventions<a class="headerlink" href="#conventions" title="Permanent link">&para;</a></h2>
+<ul>
+<li>Vendor tools are the source of truth. When a tool does not report a value, the field is <code>None</code> or 0 and the documentation says so; the value is not estimated.</li>
+<li>Backends never raise out of <code>new_query</code>. A broken vendor tool on one machine must not hide the other vendors.</li>
+<li>Query cost matters because watch mode and the Prometheus exporter call <code>query_all</code> repeatedly. Prefer one tool invocation, run independent invocations concurrently, and prefer an in-process library over a subprocess when one exists.</li>
+</ul>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../backends/" class="btn btn-neutral float-left" title="Backends"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+        <span>
+          <a href="https://github.com/Bekhouche/xpustat" class="fa fa-github" style="color: #fcfcfc"> GitHub</a>
+        </span>
+    
+    
+      <span><a href="../backends/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+  </span>
+</div>
+    <script src="../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "..";</script>
+    <script src="../js/theme_extra.js"></script>
+    <script src="../js/theme.js"></script>
+      <script src="../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>
