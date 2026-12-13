@@ -30,7 +30,6 @@ import socket
 import sys
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Iterator, List, Optional, Union
 
 from . import __version__
@@ -128,6 +127,8 @@ class XPUStatCollection:
         self.furiosa = furiosa if furiosa is not None else FuriosaNPUStatCollection([])
         #: The host CPU, filled only by ``query_all(include_cpu=True)``; empty otherwise.
         self.cpu = cpu if cpu is not None else CPUStatCollection([])
+        #: Per backend queried: ``{"ok", "ms", "error", "stale"}``; filled by :func:`query_all`.
+        self.backend_status: dict = {}
         # Plugin backends (entry point group ``xpustat.backends``), keyed by vendor.
         self._plugins: dict = {}
         for name, cls in _PLUGIN_BACKENDS.items():
@@ -253,7 +254,8 @@ class XPUStatCollection:
             indent:   JSON indentation (default 2). Pass ``None`` for compact.
             metadata: When ``True``, wraps the device data under a ``"devices"``
                       key and adds ``hostname``, ``query_time``, and
-                      ``xpustat_version`` at the top level.
+                      ``xpustat_version`` at the top level, plus
+                      ``backend_errors`` when a backend failed or is stale.
 
         Example with ``metadata=True``::
 
@@ -271,6 +273,9 @@ class XPUStatCollection:
                 "xpustat_version": __version__,
                 "devices": self.to_dict(),
             }
+            errors = {k: v for k, v in self.backend_status.items() if not v.get("ok")}
+            if errors:  # only when something failed, so normal output is unchanged
+                payload["backend_errors"] = errors
         else:
             payload = self.to_dict()
         return json.dumps(payload, indent=indent)
@@ -370,9 +375,75 @@ _load_entry_points()
 _CACHE_LOCK = threading.Lock()
 _CACHE: dict = {"key": None, "time": 0.0, "stats": None}
 
+#: Seconds :func:`query_all` waits for one backend before it uses that backend's last result.
+DEFAULT_TIMEOUT = 30.0
+_STATE_LOCK = threading.Lock()
+_INFLIGHT: dict = {}   # backend name -> thread of a query that has not returned yet
+_LAST_GOOD: dict = {}  # backend name -> last collection the backend returned
+
+
+def _run_backend(name: str, fn, box: dict) -> None:
+    """Thread body: run one backend query; a late answer still becomes the backend's last result."""
+    t0 = time.perf_counter()
+    try:
+        box["result"] = fn()
+        with _STATE_LOCK:
+            _LAST_GOOD[name] = box["result"]
+    except Exception as exc:
+        box["error"] = f"{type(exc).__name__}: {exc}"[:300]
+    finally:
+        box["ms"] = round((time.perf_counter() - t0) * 1000, 1)
+        with _STATE_LOCK:
+            if _INFLIGHT.get(name) is threading.current_thread():
+                del _INFLIGHT[name]
+
+
+def _query_with_deadline(backends: list, timeout: Optional[float]) -> tuple:
+    """Run each backend on a daemon thread and wait at most *timeout* seconds in all.
+
+    Returns ``(results, status)``. A backend that misses the deadline, or is
+    still hung from an earlier call (it is not started twice), gives its last
+    result marked ``stale``, or nothing. Daemon threads, not an executor: a
+    C call that never returns must not block the interpreter at exit.
+    """
+    results: dict = {}
+    status: dict = {}
+    jobs = {}
+    start = time.monotonic()
+    for name, cls in backends:
+        with _STATE_LOCK:
+            hung = _INFLIGHT.get(name)
+            if hung is not None and hung.is_alive():
+                jobs[name] = (hung, None)
+                continue
+            box: dict = {}
+            t = threading.Thread(target=_run_backend, args=(name, cls.new_query, box),
+                                 name=f"xpustat-{name}", daemon=True)
+            _INFLIGHT[name] = t
+        t.start()
+        jobs[name] = (t, box)
+    for name, (t, box) in jobs.items():
+        if box is not None:
+            t.join(None if timeout is None else max(0.0, start + timeout - time.monotonic()))
+        if box is not None and not t.is_alive():
+            if "result" in box:
+                results[name] = box["result"]
+                status[name] = {"ok": True, "ms": box["ms"], "error": None, "stale": False}
+            else:
+                status[name] = {"ok": False, "ms": box["ms"], "error": box.get("error"), "stale": False}
+            continue
+        with _STATE_LOCK:
+            last = _LAST_GOOD.get(name)
+        if last is not None:
+            results[name] = last
+        why = f"no answer within {timeout:g} s" if box is not None else "still busy from an earlier query"
+        status[name] = {"ok": False, "ms": None, "error": why, "stale": last is not None}
+    return results, status
+
 
 def query_all(parallel: bool = True, vendors: Optional[List[str]] = None,
-              max_age: Optional[float] = None, include_cpu: bool = False) -> XPUStatCollection:
+              max_age: Optional[float] = None, include_cpu: bool = False,
+              timeout: Optional[float] = DEFAULT_TIMEOUT) -> XPUStatCollection:
     """
     Query every supported accelerator backend and return an XPUStatCollection.
 
@@ -391,6 +462,15 @@ def query_all(parallel: bool = True, vendors: Optional[List[str]] = None,
         include_cpu: Also query the host CPU and memory (``stats.cpu``). Off by
                  default: the CPU is not an accelerator and its first reading
                  in a process samples utilization for 0.1 s.
+        timeout: With ``parallel``, seconds to wait for the backends (default
+                 :data:`DEFAULT_TIMEOUT`). A backend that has not answered by
+                 then, such as a hung driver, gives its last result marked
+                 stale and is not queried again until it returns. ``None``
+                 waits forever. The sequential path has no deadline.
+
+    Per-backend outcome (``ok``, ``ms``, ``error``, ``stale``) is in
+    ``stats.backend_status``; ``to_json(metadata=True)`` lists the failed or
+    stale ones under ``backend_errors``.
 
     Returns:
         :class:`XPUStatCollection` populated with results.
@@ -413,23 +493,19 @@ def query_all(parallel: bool = True, vendors: Optional[List[str]] = None,
         backends_to_query = [(n, c) for n, c in all_backends if n in vendors]
 
     if parallel:
-        with ThreadPoolExecutor(max_workers=max(1, len(backends_to_query))) as pool:
-            futures = {
-                pool.submit(cls.new_query): (name, cls)
-                for name, cls in backends_to_query
-            }
-            for future in as_completed(futures):
-                name, cls = futures[future]
-                try:
-                    results[name] = future.result()
-                except Exception:
-                    results[name] = _empty[name]
+        results, status = _query_with_deadline(backends_to_query, timeout)
     else:
+        status = {}
         for name, cls in backends_to_query:
+            t0 = time.perf_counter()
             try:
                 results[name] = cls.new_query()
-            except Exception:
-                results[name] = _empty[name]
+                status[name] = {"ok": True, "ms": None, "error": None, "stale": False}
+            except Exception as exc:
+                status[name] = {"ok": False, "ms": None, "error": f"{type(exc).__name__}: {exc}"[:300], "stale": False}
+            status[name]["ms"] = round((time.perf_counter() - t0) * 1000, 1)
+    for name in [n for n, _ in backends_to_query if n not in results]:
+        results[name] = _empty[name]
 
     for name in _BACKENDS_KEYS:
         if name not in results:
@@ -454,6 +530,7 @@ def query_all(parallel: bool = True, vendors: Optional[List[str]] = None,
         cpu=results.get("cpu"),
         **{name: results[name] for name in _PLUGIN_BACKENDS},
     )
+    stats.backend_status = status
     with _CACHE_LOCK:
         _CACHE.update(key=cache_key, time=time.monotonic(), stats=stats)
     return stats

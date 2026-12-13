@@ -91,15 +91,11 @@ def diagnose(include_cpu: bool = True) -> List[dict]:
         if check.get("opt_in"):
             entry["notes"].append("opt-in: --cpu or include_cpu=True")
         t0 = time.perf_counter()
-        try:
-            col = cls.new_query()
-            entry["devices"] = len(col)
-            entry["backend_path"] = getattr(col, "backend", None)
-            entry["error"] = None
-        except Exception as exc:
-            entry["devices"] = 0
-            entry["backend_path"] = None
-            entry["error"] = f"{type(exc).__name__}: {exc}"
+        found, status = xpu._query_with_deadline([(name, cls)], xpu.DEFAULT_TIMEOUT)
+        col = found.get(name)
+        entry["devices"] = len(col) if col is not None else 0
+        entry["backend_path"] = getattr(col, "backend", None) if col is not None else None
+        entry["error"] = status[name]["error"]
         entry["query_ms"] = round((time.perf_counter() - t0) * 1000, 1)
         results.append(entry)
     return results

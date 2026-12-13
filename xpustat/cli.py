@@ -397,6 +397,8 @@ def _render(
 
     if not visible:
         _p(_dim("  no accelerators detected"))
+        for w in _backend_warnings(collection):
+            _p(_c("33", w))
         return [], n
 
     show_procs = show_user or show_pid or show_cmd
@@ -474,8 +476,20 @@ def _render(
             _p(_dim("  tip: install native SDK for faster queries:"))
             for tip in tips:
                 _p(_dim(f"       {tip}"))
+    for w in _backend_warnings(collection):
+        _p(_c("33", w))
 
     return [v for v, s in visible], n
+
+
+def _backend_warnings(collection) -> List[str]:
+    """One line per backend that failed or missed the deadline in ``query_all``."""
+    out = []
+    for name, st in (getattr(collection, "backend_status", None) or {}).items():
+        if not st.get("ok"):
+            shown = "showing its last result" if st.get("stale") else "no devices shown"
+            out.append(f"  {name}: {_safe(str(st.get('error') or 'failed'))} ({shown})")
+    return out
 
 
 # ---------------------------------------------------------------------------
