@@ -10,9 +10,9 @@ for dev in stats:
 
 ## Querying
 
-### `query_all(parallel=True, vendors=None, max_age=None, include_cpu=False)`
+### `query_all(parallel=True, vendors=None, max_age=None, include_cpu=False, timeout=30.0)`
 
-Queries every backend and returns an `XPUStatCollection`. With `parallel=True` the backends run in a thread pool; `parallel=False` runs them one after another, which is easier to debug. `vendors` restricts the query to a list of vendor keys; the other vendors come back empty. `max_age` returns the previous result when it is at most that many seconds old and was made with the same `vendors`; it is meant for exporters and loops that poll faster than the vendor tools answer. `include_cpu=True` also reads the host CPU and memory into `stats.cpu`; it is off by default because the CPU is not an accelerator and the first reading in a process samples utilization for 0.1 s.
+Queries every backend and returns an `XPUStatCollection`. With `parallel=True` each backend runs on its own thread and the call waits at most `timeout` seconds (`None` waits forever). A backend that has not answered by then, such as a hung driver, gives its last result marked stale (or nothing), and it is not started again until the hung call returns, so a frozen driver costs the deadline once instead of freezing every refresh. `parallel=False` runs the backends one after another with no deadline, which is easier to debug. The outcome per backend is in `stats.backend_status` (`ok`, `ms`, `error`, `stale`). `vendors` restricts the query to a list of vendor keys; the other vendors come back empty. `max_age` returns the previous result when it is at most that many seconds old and was made with the same `vendors`; it is meant for exporters and loops that poll faster than the vendor tools answer. `include_cpu=True` also reads the host CPU and memory into `stats.cpu`; it is off by default because the CPU is not an accelerator and the first reading in a process samples utilization for 0.1 s.
 
 A backend whose tool is missing, or whose query raises, contributes an empty collection. `query_all` itself does not raise for vendor problems.
 
@@ -35,7 +35,7 @@ The same, called on the class directly: `xpustat.AppleGPUStatCollection.new_quer
 | `len(stats)`, `bool(stats)` | total device count |
 | `stats.all_devices()` | the flat list |
 | `stats.to_dict()` | JSON-ready dict keyed by vendor |
-| `stats.to_json(indent=2, metadata=False)` | the dict as a string; with `metadata=True` it is wrapped with `hostname`, `query_time` and `xpustat_version` |
+| `stats.to_json(indent=2, metadata=False)` | the dict as a string; with `metadata=True` it is wrapped with `hostname`, `query_time` and `xpustat_version`, plus `backend_errors` when a backend raised or missed the deadline |
 
 The constructor takes the eight original vendor collections as positional arguments and those added later (`apple`, `neuron`, `tpu`, `tenstorrent`, `jetson`, and any registered plugin) as keyword arguments that default to empty, so code that built a collection by hand for version 0.2 keeps working.
 

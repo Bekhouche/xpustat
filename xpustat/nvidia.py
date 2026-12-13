@@ -220,7 +220,7 @@ class NvidiaGPUStatCollection:
 
     Query priority:
       1. ``pynvml``   — direct NVML library calls (fast, no subprocess).
-                        Install with:  pip install pynvml
+                        Install with:  pip install nvidia-ml-py  (or xpustat[nvidia])
       2. ``nvidia-smi`` — subprocess fallback (always available with drivers).
     """
 

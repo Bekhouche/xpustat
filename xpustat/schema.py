@@ -128,7 +128,17 @@ def schema() -> dict:
         "oneOf": [devices,
                   {"type": "object",
                    "properties": {"hostname": {"type": "string"}, "query_time": {"type": "string"},
-                                  "xpustat_version": {"type": "string"}, "devices": devices},
+                                  "xpustat_version": {"type": "string"}, "devices": devices,
+                                  "backend_errors": {
+                                      "type": "object",
+                                      "description": "Backends that failed or missed the deadline (stale: the "
+                                                     "devices are the backend's last result). Absent when all answered.",
+                                      "additionalProperties": {
+                                          "type": "object",
+                                          "properties": {"ok": {"type": "boolean"},
+                                                         "ms": {"type": ["number", "null"]},
+                                                         "error": {"type": ["string", "null"]},
+                                                         "stale": {"type": "boolean"}}}}},
                    "required": ["devices"], "additionalProperties": False}],
         "$defs": {"process": _PROCESS},
     }

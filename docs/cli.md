@@ -79,7 +79,7 @@ On a terminal, watch mode draws on the alternate screen and redraws each frame i
 | Flag | Effect |
 |---|---|
 | `--json` | the `to_dict()` structure as JSON, see [Python API](python-api.md#json-output); with `-i`, one compact JSON line per refresh until `-n` or Ctrl+C (streaming, with metadata) |
-| `--meta` | with `--json`: wrap the devices in `hostname`, `query_time` and `xpustat_version` |
+| `--meta` | with `--json`: wrap the devices in `hostname`, `query_time` and `xpustat_version`; `backend_errors` is added when a backend failed or missed its 30 s deadline |
 | `--schema` | print the JSON Schema of the payload and exit |
 | `--prometheus` | the Prometheus text format, once |
 | `--ui` | serve the browser page at `http://127.0.0.1:9400/` until interrupted, see [Web UI](web-ui.md); `/json` and `/metrics` too |

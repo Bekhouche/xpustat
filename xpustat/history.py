@@ -16,6 +16,7 @@ device, about 60 KB per device in Python objects.
 from __future__ import annotations
 
 import json
+import pathlib
 import sqlite3
 import threading
 import time
@@ -111,14 +112,10 @@ class History:
 
     def frames(self, limit: Optional[int] = None) -> List[dict]:
         """Rows from the SQLite file, oldest first, as replay frames with a ``host`` key."""
-        q = "SELECT t, host, hostname, query_time, version, devices FROM frames ORDER BY t"
-        if limit:
-            q += f" LIMIT {int(limit)}"
         with self._lock:
             if self._db is None:
                 return []
-            return [{"t": t, "host": h, "hostname": hn, "query_time": qt, "xpustat_version": v, "devices": json.loads(d)}
-                    for t, h, hn, qt, v, d in self._db.execute(q)]
+            return _select_frames(self._db, limit)
 
     def close(self) -> None:
         with self._lock:
@@ -127,13 +124,24 @@ class History:
                 self._db = None
 
 
+def _select_frames(db: sqlite3.Connection, limit: Optional[int] = None) -> List[dict]:
+    q = "SELECT t, host, hostname, query_time, version, devices FROM frames ORDER BY t"
+    if limit:
+        q += f" LIMIT {int(limit)}"
+    return [{"t": t, "host": h, "hostname": hn, "query_time": qt, "xpustat_version": v, "devices": json.loads(d)}
+            for t, h, hn, qt, v, d in db.execute(q)]
+
+
 def read_sqlite_frames(path: str) -> List[dict]:
-    """Frames from a ``--history-file`` for ``--replay``; one frame per query time with every host."""
-    h = History(path=path)
+    """Frames from a ``--history-file`` for ``--replay``; one frame per query time with every host.
+
+    The file is opened read-only: a replay never creates tables or takes a write lock.
+    """
+    db = sqlite3.connect(pathlib.Path(path).resolve().as_uri() + "?mode=ro", uri=True)
     try:
-        rows = h.frames()
+        rows = _select_frames(db)
     finally:
-        h.close()
+        db.close()
     # group rows of the same collector refresh (same t) into one frame per host set
     frames: List[dict] = []
     for r in rows:
