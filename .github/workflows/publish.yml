@@ -1,0 +1,29 @@
+name: publish
+
+# Uploads the sdist and wheel attached to a published GitHub release to PyPI.
+# The files are the ones built for the release (their sha256 is already in
+# recipe/meta.yaml), so nothing is rebuilt here. PyPI trusts this workflow
+# through trusted publishing (OIDC): no token is stored in the repository.
+
+on:
+  release:
+    types: [published]
+
+jobs:
+  pypi:
+    runs-on: ubuntu-24.04
+    environment: pypi
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Download the release files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir dist --pattern "*.tar.gz" --pattern "*.whl"
+          ls -l dist
+          version="${TAG#v}"
+          test -f "dist/xpustat-${version}.tar.gz" && ls dist/xpustat-"${version}"-*.whl
+      - uses: pypa/gh-action-pypi-publish@release/v1
