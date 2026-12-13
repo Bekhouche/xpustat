@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "xpustat"
-version = "0.7.2"
+version = "0.7.3"
 description = "A unified stat tool for NVIDIA, AMD, Intel, Huawei, Hygon, Cambricon, Moore Threads, Apple Silicon, AWS Neuron, Google TPU, Tenstorrent, NVIDIA Jetson, Rebellions and FuriosaAI accelerators"
 readme = "README.md"
 authors = [
@@ -42,7 +42,7 @@ xpustat = "xpustat.cli:main"
 [project.urls]
 Homepage = "https://github.com/Bekhouche/xpustat"
 Documentation = "https://salah.bekhouche.com/xpustat/"
-Changelog = "https://github.com/Bekhouche/xpustat/releases"
+Changelog = "https://github.com/Bekhouche/xpustat/blob/main/CHANGELOG.md"
 
 [tool.setuptools.packages.find]
 where = ["."]
