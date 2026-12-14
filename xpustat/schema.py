@@ -63,7 +63,7 @@ VENDOR_FIELDS: Dict[str, Dict[str, dict]] = {
                "clock_sm_mhz": _n("integer"), "clock_max_sm_mhz": _n("integer"),
                "enc_pct": _n("number"), "dec_pct": _n("number"), "pstate": _n("integer"),
                "throttle_reasons": {"type": "array", "items": {"type": "string"}}, **_HEALTH},
-    "amd": {"gpu_index": {"type": "integer"}, "gfx_target": _n("string"), "util_pct": _n("number"),
+    "amd": {"gpu_index": {"type": "integer"}, "gfx_target": _n("string"), "driver_version": _n("string"), "util_pct": _n("number"),
             "temp_c": _n("number"), "power_w": _n("number"), **_PROCS, "fan_rpm": _n("integer"),
             "clock_gfx_mhz": _n("integer"), "clock_max_gfx_mhz": _n("integer"), "mem_util_pct": _n("number"),
             "temp_hotspot_c": _n("number"), "temp_mem_c": _n("number"), "perf_level": _n("string"),

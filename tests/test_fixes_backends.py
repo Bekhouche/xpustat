@@ -310,6 +310,7 @@ def test_amdsmi_native_fan_temp_power_and_process_name(monkeypatch):
     assert (g.mem_used_mb, g.mem_total_mb) == (512, 196592)
     (p,) = g.processes
     assert p.command == "python3" and p.gpu_mem_mb == 8
+    assert g.name == "AMD Instinct MI300X"   # a process name once overwrote the GPU name (MI300X, ROCm 10.2)
 
 
 # ---------------------------------------------------------------------------
@@ -392,3 +393,18 @@ def test_empty_smc_key_cache_is_used(tmp_path, monkeypatch):
     monkeypatch.setattr(apple_sensors, "_smc", {})       # no KeyData: enumerating would raise
     monkeypatch.setattr(apple_sensors, "_cache_path", lambda: str(cache))
     assert apple_sensors._temperature_keys() == []
+
+
+def test_amd_vf_power_cap_from_hwmon_and_driver_version(tmp_path, monkeypatch):
+    # amd-smi 27.2 on a cloud MI300X VF (ROCm 10.2): no "limit" section; hwmon has power1_cap
+    hw = tmp_path / "gpu0" / "hwmon" / "hwmon0"   # real directories are named by BDF; ":" is not allowed on Windows
+    hw.mkdir(parents=True)
+    (hw / "power1_cap").write_text("750000000\n")
+    assert amd_mod._hwmon_power_cap("gpu0", root=str(tmp_path)) == 750.0
+    assert amd_mod._hwmon_power_cap("gpu1", root=str(tmp_path)) is None
+    assert amd_mod._hwmon_power_cap(None) is None
+    monkeypatch.setattr(amd_mod, "_hwmon_power_cap", lambda bdf: 750.0 if bdf == "0000:83:00.0" else None)
+    static = {"gpu": 0, "driver": {"name": "amdgpu", "version": "7.1.3.31500000"},
+              "bus": {"bdf": "0000:83:00.0", "max_pcie_width": 16}}
+    extra = amd_mod._extra_fields_json(static, {"gpu": 0, "power": {"socket_power": {"value": 142, "unit": "W"}}})
+    assert extra["power_limit_w"] == 750.0 and extra["driver_version"] == "7.1.3.31500000"
