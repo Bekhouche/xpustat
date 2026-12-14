@@ -44,6 +44,13 @@ Quick start::
 
     # Prometheus text format
     print(xpustat.to_prometheus(stats))
+
+    # One device, fast enough for every step (NVML handle kept open)
+    e0 = xpustat.read("cuda:0")["energy_j"]
+
+    # What a published run record needs, and nothing that names the machine
+    dev.identity()                        # vendor, name, memory, driver, power limit, compute capability
+    stats.to_dict(redact=True)            # no hostname, processes, UUIDs, serials or bus IDs
 """
 
 __version__ = "0.7.3"
@@ -72,6 +79,8 @@ from ._device import (DeviceMixin, TORCH_DEVICE_TYPE, VISIBLE_DEVICES_ENV, RAY_R
 from .prometheus import to_prometheus
 from .prometheus import to_prometheus_hosts
 from ._monitor import Monitor, monitor, flatten
+from ._read import read
+from ._device import redact_dict, REDACT_KEYS
 from ._device import pick_remote
 from .alerts import Thresholds, Alert, evaluate as evaluate_alerts, evaluate_local as check
 from .history import History
@@ -79,7 +88,7 @@ from .schema import schema as json_schema, validate as validate_payload
 
 
 __all__ = [
-    "to_prometheus_hosts", "Monitor", "monitor", "flatten", "pick_remote", "Thresholds", "Alert",
+    "to_prometheus_hosts", "Monitor", "monitor", "flatten", "read", "redact_dict", "REDACT_KEYS", "pick_remote", "Thresholds", "Alert",
     "evaluate_alerts", "check", "History", "json_schema", "validate_payload",
     "__version__",
     "__version_tuple__",

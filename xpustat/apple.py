@@ -53,6 +53,7 @@ class AppleGPUStat(DeviceMixin):
         temp_c: Optional[int] = None,
         power_w: Optional[float] = None,
         ane_power_w: Optional[float] = None,
+        energy_j: Optional[float] = None,
     ) -> None:
         self.gpu_index = gpu_index
         self.name = name
@@ -72,6 +73,9 @@ class AppleGPUStat(DeviceMixin):
         self.power_w = power_w
         #: Apple Neural Engine power, same source.
         self.ane_power_w = ane_power_w
+        #: GPU energy since xpustat first read IOReport in this process, joules
+        #: (a counter: subtract two readings to get the energy between them).
+        self.energy_j = energy_j
 
     def to_dict(self) -> dict:
         return {
@@ -86,6 +90,7 @@ class AppleGPUStat(DeviceMixin):
             "temp_c": self.temp_c,
             "power_w": self.power_w,
             "ane_power_w": self.ane_power_w,
+            "energy_j": self.energy_j,
             "processes": [p.to_dict() for p in self.processes],
         }
 
@@ -172,6 +177,7 @@ def _attach_sensors(col: "AppleGPUStatCollection") -> None:
     try:
         from . import _apple_sensors
         watts = _apple_sensors.energy_watts()
+        joules = _apple_sensors.energy_joules()
         temps = _apple_sensors.temperatures()
     except Exception:
         return
@@ -184,6 +190,8 @@ def _attach_sensors(col: "AppleGPUStatCollection") -> None:
             g.power_w = watts["gpu"]
         if "ane" in watts:
             g.ane_power_w = watts["ane"]
+        if "gpu" in joules:
+            g.energy_j = joules["gpu"]
 
 
 # ---------------------------------------------------------------------------

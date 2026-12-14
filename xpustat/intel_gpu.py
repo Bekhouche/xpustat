@@ -2,7 +2,7 @@ import json
 import re
 import shutil
 import subprocess
-from typing import Optional
+from typing import Dict, Optional
 from ._device import DeviceMixin
 
 
@@ -12,11 +12,18 @@ class IntelGPUStat(DeviceMixin):
     vendor = "intel"
     _index_attr = "device_id"
 
-    def __init__(self, device_id: int, name: str, mem_used_mb: int, mem_total_mb: int):
+    def __init__(self, device_id: int, name: str, mem_used_mb: int, mem_total_mb: int,
+                 util_pct: Optional[float] = None, temp_c: Optional[float] = None,
+                 power_w: Optional[float] = None, energy_j: Optional[float] = None):
         self.device_id = device_id
         self.name = name
         self.mem_used_mb = mem_used_mb
         self.mem_total_mb = mem_total_mb
+        self.util_pct = util_pct
+        self.temp_c = temp_c
+        self.power_w = power_w
+        #: xpu-smi metric 8, "GPU Energy Consumed (J)"; a counter, so subtract two readings.
+        self.energy_j = energy_j
 
     def to_dict(self) -> dict:
         return {
@@ -25,6 +32,10 @@ class IntelGPUStat(DeviceMixin):
             "mem_used_mb": self.mem_used_mb,
             "mem_total_mb": self.mem_total_mb,
             "mem_free_mb": self.mem_free_mb,
+            "util_pct": self.util_pct,
+            "temp_c": self.temp_c,
+            "power_w": self.power_w,
+            "energy_j": self.energy_j,
         }
 
     def __repr__(self) -> str:
@@ -39,7 +50,8 @@ class IntelGPUStatCollection:
 
     Steps:
       1. ``xpu-smi discovery -j``  → JSON device list (device_id, device_name)
-      2. ``xpu-smi dump -d <id> -m 18 -n 1``  → CSV, metric 18 = GPU Memory Used (MiB)
+      2. ``xpu-smi dump -d <id> -m 0,1,3,8,18 -n 1``  → CSV: utilization, power (W),
+         core temperature, energy consumed (J), memory used (MiB)
       3. ``xpu-smi discovery -d <id>``  → text, parse "Memory Physical Size: X MiB"
     """
 
@@ -103,40 +115,41 @@ class IntelGPUStatCollection:
             if device_id is None:
                 continue
 
-            mem_used_mb = _query_mem_used(cls, device_id)
-            mem_total_mb = _query_mem_total(cls, device_id)
-
+            m = _parse_dump(cls._run("dump", "-d", str(device_id), "-m", "0,1,3,8,18", "-n", "1"))
+            def col(word: str) -> Optional[float]:  # headers are matched by keyword; only metric names are documented
+                return next((v for k, v in m.items() if word in k.lower()), None)
+            mem_used = col("memory used")
             gpus.append(IntelGPUStat(
                 device_id=device_id,
                 name=name,
-                mem_used_mb=mem_used_mb,
-                mem_total_mb=mem_total_mb,
+                mem_used_mb=int(mem_used) if mem_used is not None else 0,
+                mem_total_mb=_query_mem_total(cls, device_id),
+                util_pct=col("utilization"),
+                temp_c=col("core temperature"),
+                power_w=col("power"),
+                energy_j=col("energy"),
             ))
 
         return cls(gpus)
 
 
-# Matches: "GPU Memory Used (MiB),  24" (last value on a CSV dump line)
-_MEM_USED_CSV = re.compile(r",\s*([\d.]+)\s*$")
 # Matches: "Memory Physical Size: 32768.00 MiB"
 _MEM_TOTAL_TEXT = re.compile(r"Memory Physical Size\s*:\s*([\d.]+)\s*MiB", re.IGNORECASE)
 
 
-def _query_mem_used(cls: type[IntelGPUStatCollection], device_id: int) -> int:
-    """Return current GPU memory used in MiB via xpu-smi dump metric 18."""
-    out = cls._run("dump", "-d", str(device_id), "-m", "18", "-n", "1")
-    if out is None:
-        return 0
-    for line in out.splitlines():
-        if line.startswith("Timestamp") or not line.strip():
-            continue
-        m = _MEM_USED_CSV.search(line)
-        if m:
-            try:
-                return int(float(m.group(1)))
-            except ValueError:
-                pass
-    return 0
+def _parse_dump(out: Optional[str]) -> Dict[str, float]:
+    """``{column header: value}`` from the first data row of ``xpu-smi dump``; blank or "N/A" cells are left out."""
+    lines = [ln for ln in (out or "").splitlines() if ln.strip()]
+    header = next((i for i, ln in enumerate(lines) if ln.startswith("Timestamp")), None)
+    if header is None or header + 1 >= len(lines):
+        return {}
+    out_: Dict[str, float] = {}
+    for name, cell in zip(lines[header].split(","), lines[header + 1].split(",")):
+        try:
+            out_[name.strip()] = float(cell.strip())
+        except ValueError:
+            pass
+    return out_
 
 
 def _query_mem_total(cls: type[IntelGPUStatCollection], device_id: int) -> int:

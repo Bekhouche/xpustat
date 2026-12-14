@@ -32,6 +32,7 @@ import threading
 import time
 from typing import Any, Iterator, List, Optional, Union
 
+from ._device import redact_dict
 from . import __version__
 from .amd import AMDGPUStat, AMDGPUStatCollection
 from .apple import AppleGPUStat, AppleGPUStatCollection
@@ -100,14 +101,14 @@ class XPUStatCollection:
         hygon: HygonDCUStatCollection,
         cambricon: CambriconMLUStatCollection,
         moorethreads: MooreThreadsGPUStatCollection,
-        apple: AppleGPUStatCollection = None,
-        neuron: NeuronDeviceStatCollection = None,
-        tpu: TPUChipStatCollection = None,
-        tenstorrent: TenstorrentDeviceStatCollection = None,
-        jetson: JetsonGPUStatCollection = None,
-        cpu: CPUStatCollection = None,
-        rebellions: RebellionsNPUStatCollection = None,
-        furiosa: FuriosaNPUStatCollection = None,
+        apple: Optional[AppleGPUStatCollection] = None,
+        neuron: Optional[NeuronDeviceStatCollection] = None,
+        tpu: Optional[TPUChipStatCollection] = None,
+        tenstorrent: Optional[TenstorrentDeviceStatCollection] = None,
+        jetson: Optional[JetsonGPUStatCollection] = None,
+        cpu: Optional[CPUStatCollection] = None,
+        rebellions: Optional[RebellionsNPUStatCollection] = None,
+        furiosa: Optional[FuriosaNPUStatCollection] = None,
         **plugins: Any,
     ) -> None:
         self.nvidia = nvidia
@@ -207,9 +208,10 @@ class XPUStatCollection:
     # Serialisation
     # ------------------------------------------------------------------
 
-    def to_dict(self) -> dict:
+    def to_dict(self, redact: bool = False) -> dict:
         """
         Return a plain JSON-serialisable dict of all devices, keyed by vendor.
+        ``redact=True`` drops what identifies the machine (see :func:`xpustat.redact_dict`).
 
         Example::
 
@@ -244,9 +246,9 @@ class XPUStatCollection:
             d = col.to_dict()
             # A plugin's to_dict() holds one list under a vendor-chosen key.
             out[name] = next((v for v in d.values() if isinstance(v, list)), []) if isinstance(d, dict) else list(d)
-        return out
+        return redact_dict(out) if redact else out
 
-    def to_json(self, indent: int = 2, metadata: bool = False) -> str:
+    def to_json(self, indent: Optional[int] = 2, metadata: bool = False, redact: bool = False) -> str:
         """
         Serialise to a JSON string.
 
@@ -256,6 +258,7 @@ class XPUStatCollection:
                       key and adds ``hostname``, ``query_time``, and
                       ``xpustat_version`` at the top level, plus
                       ``backend_errors`` when a backend failed or is stale.
+            redact:   Drop the hostname, processes, UUIDs, serials and bus IDs.
 
         Example with ``metadata=True``::
 
@@ -271,13 +274,15 @@ class XPUStatCollection:
                 "hostname": socket.gethostname(),
                 "query_time": datetime.datetime.now().isoformat(),
                 "xpustat_version": __version__,
-                "devices": self.to_dict(),
+                "devices": self.to_dict(redact=redact),
             }
+            if redact:
+                del payload["hostname"]
             errors = {k: v for k, v in self.backend_status.items() if not v.get("ok")}
             if errors:  # only when something failed, so normal output is unchanged
                 payload["backend_errors"] = errors
         else:
-            payload = self.to_dict()
+            payload = self.to_dict(redact=redact)
         return json.dumps(payload, indent=indent)
 
 

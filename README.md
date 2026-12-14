@@ -35,6 +35,8 @@ Here **XPU** means any accelerator (GPU, NPU, TPU or AI chip), not Intel's XPU l
 >
 > Backends whose management tool is not installed are silently skipped.
 >
+> **Platforms:** Linux for every backend, macOS for Apple. On Windows, the CLI, the web UI and the CPU row are tested (Windows 11), and CI runs the test suite there. NVIDIA should also work on Windows, because the driver ships `nvidia-smi` and NVML (`nvml.dll`), but no Windows GPU has been tested yet. AMD, Intel and the other vendor tools are Linux-only.
+>
 > **Apple Silicon note:** the GPU shares unified memory with the CPU, so `mem_total_mb` is the
 > machine's total RAM and `mem_used_mb` is the slice currently held by the GPU driver.
 > GPU temperature and power are read in-process from the SMC and IOReport counters, no sudo needed;
@@ -230,6 +232,32 @@ mon.peak("mem_used_mb")                      # per device, over the run
 from xpustat.callbacks import HFTrainerCallback  # also LightningCallback, KerasCallback
 Trainer(..., callbacks=[HFTrainerCallback(sinks=["tensorboard"])])   # or wandb, mlflow, print
 ```
+
+### Energy and published run records
+
+```python
+e0 = xpustat.read("cuda:0")["energy_j"]      # one device, NVML handle kept open: cheap enough per step
+bench()
+joules = xpustat.read("cuda:0")["energy_j"] - e0
+
+with xpustat.monitor(interval=0.01, device="cuda:0") as mon:
+    bench()
+mon.energy_j("cuda:0")                       # {"joules": ..., "estimated": False}; power integrated when there is no counter
+
+dev.identity()                               # vendor, name, memory, driver, power limit, compute capability
+stats.to_dict(redact=True)                   # no hostname, processes, UUIDs, serials or bus IDs
+```
+
+Energy counters: NVIDIA (NVML), AMD, Intel GPU (`xpu-smi`) and Apple Silicon; every other vendor that reports power gets an estimate. See [Python API](https://salah.bekhouche.com/xpustat/python-api/#energy).
+
+### AI agents (MCP)
+
+```bash
+pip install "xpustat[mcp]"                   # Python 3.10+
+claude mcp add xpustat -- xpustat mcp --ssh node1 node2
+```
+
+A read-only [Model Context Protocol](https://modelcontextprotocol.io) server over stdio. An agent can find free devices, with the environment variable to set for each one; list devices, processes and alerts; and read a metric's history, on this machine and on the hosts you name. See [AI agents (MCP)](https://salah.bekhouche.com/xpustat/mcp/).
 
 ## Acknowledgements
 

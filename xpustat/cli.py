@@ -1000,6 +1000,10 @@ def _ensure_console_encoding() -> None:
 def main() -> None:
     import argparse
     global _USE_COLOR
+    if len(sys.argv) > 1 and sys.argv[1] == "mcp":  # subcommand with its own options
+        from .mcp_server import main as mcp_main
+        mcp_main(sys.argv[2:])
+        return
     _ensure_console_encoding()
 
     parser = argparse.ArgumentParser(

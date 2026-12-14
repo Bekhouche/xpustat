@@ -362,6 +362,44 @@ class DeviceMixin:
         """Kubernetes extended-resource name, e.g. ``"nvidia.com/gpu"``; ``None`` if unknown."""
         return K8S_RESOURCE.get(self.vendor)
 
+    def __init_subclass__(cls, **kw: Any) -> None:
+        # give every vendor's own to_dict() the redact flag, so no backend can forget it
+        super().__init_subclass__(**kw)
+        fn = cls.__dict__.get("to_dict")
+        if fn is not None and not getattr(fn, "_redacts", False):
+            def to_dict(self: Any, redact: bool = False) -> dict:
+                d = fn(self)
+                return redact_dict(d) if redact else d
+            to_dict.__doc__, to_dict._redacts = fn.__doc__, True  # type: ignore[attr-defined]
+            setattr(cls, "to_dict", to_dict)
+
+    def identity(self) -> Dict[str, Any]:
+        """
+        The short, stable record a benchmark run needs: what the device is, not
+        what it is doing. No host, user, process, UUID, serial or bus ID.
+        """
+        cc = next((getattr(self, a) for a in ("cuda_cc", "gfx_target", "arch") if getattr(self, a, None)), None)
+        return {"vendor": self.vendor, "name": getattr(self, "name", None),
+                "mem_total_mb": getattr(self, "mem_total_mb", None),
+                "driver_version": getattr(self, "driver_version", None),
+                "power_limit_w": getattr(self, "power_limit_w", None),
+                "compute_capability": cc}
+
+
+#: Keys :func:`redact_dict` removes at any depth: they name the machine, its users or one physical part.
+REDACT_KEYS = frozenset({"hostname", "processes", "uuid", "serial", "bdf", "bus_id", "board_id",
+                         "location", "device_node"})
+
+
+def redact_dict(obj: Any) -> Any:
+    """A copy of a ``to_dict()`` payload without :data:`REDACT_KEYS` (processes carry PIDs, users,
+    command lines and containers, so they go whole)."""
+    if isinstance(obj, dict):
+        return {k: redact_dict(v) for k, v in obj.items() if k not in REDACT_KEYS}
+    if isinstance(obj, list):
+        return [redact_dict(v) for v in obj]
+    return obj
+
 
 # ---------------------------------------------------------------------------
 # Device selection
