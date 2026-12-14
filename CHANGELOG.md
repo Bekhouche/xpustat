@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.8.0 (unreleased)
+## 0.8.0
 - `xpustat mcp`: a read-only Model Context Protocol server over stdio, so AI agents can find free devices, list devices, processes and alerts, and read history, locally and on the hosts given at start-up; `pip install "xpustat[mcp]"` (Python 3.10+)
 - Energy counters on more vendors: `energy_j` on Intel GPUs (`xpu-smi` metric 8, with utilization, power and temperature from the same call) and on Apple Silicon (IOReport, counted from the first reading in the process), besides NVIDIA and AMD
 - `Monitor.energy_j()`: energy per device over a run, from the counter when the device has one, otherwise power integrated over the samples (trapezoid rule) and marked `estimated`

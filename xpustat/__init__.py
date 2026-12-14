@@ -53,7 +53,7 @@ Quick start::
     stats.to_dict(redact=True)            # no hostname, processes, UUIDs, serials or bus IDs
 """
 
-__version__ = "0.7.3"
+__version__ = "0.8.0"
 __version_tuple__ = tuple(int(x) for x in __version__.split("."))
 
 from ._process import ProcessInfo
