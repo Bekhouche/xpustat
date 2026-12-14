@@ -53,9 +53,12 @@ class AMDGPUStat(DeviceMixin):
         pcie_gen: Optional[int] = None,
         pcie_width: Optional[int] = None,
         bdf: Optional[str] = None,
+        driver_version: Optional[str] = None,
     ) -> None:
         self.gpu_index = gpu_index
         self.name = name
+        #: amdgpu driver version, e.g. ``"7.1.3"``.
+        self.driver_version = driver_version
         self.mem_used_mb = mem_used_mb
         self.mem_total_mb = mem_total_mb
         self.util_pct = util_pct
@@ -98,6 +101,7 @@ class AMDGPUStat(DeviceMixin):
             "gpu_index": self.gpu_index,
             "name": self.name,
             "gfx_target": self.gfx_target,
+            "driver_version": self.driver_version,
             "mem_used_mb": self.mem_used_mb,
             "mem_total_mb": self.mem_total_mb,
             "mem_free_mb": self.mem_free_mb,
@@ -273,8 +277,8 @@ class AMDGPUStatCollection:
                             continue
                         mem_val = p.get("memory_usage", {}).get("vram_mem", 0)
                         gpu_mem_mb = int(mem_val) // (1024 * 1024) if mem_val else None
-                        name = p.get("name")
-                        cmd = name if isinstance(name, str) and name != "N/A" else ""
+                        pname = p.get("name")  # not "name": that is the GPU's, used below
+                        cmd = pname if isinstance(pname, str) and pname != "N/A" else ""
                         processes.append(enrich_full(pid, cmd, gpu_mem_mb=gpu_mem_mb))
                 except Exception:
                     pass
@@ -444,12 +448,26 @@ def _extra_fields_json(static: dict, metric: dict) -> dict:
         ecc_corrected=ecc_c if isinstance(ecc_c, int) else None,
         throttled=throttled,
         perf_level=perf_level,
-        power_limit_w=_float(limit.get("socket_power_limit")),
+        power_limit_w=_float(limit.get("socket_power_limit")) or _hwmon_power_cap(bus.get("bdf")),
+        driver_version=_section(static, "driver").get("version") or None,
         energy_j=_float(energy.get("total_energy_consumption")),
         pcie_gen=gen,
         pcie_width=pcie.get("width") if isinstance(pcie.get("width"), int) else None,
         bdf=bus.get("bdf") if isinstance(bus.get("bdf"), str) else None,
     )
+
+
+def _hwmon_power_cap(bdf, root: str = "/sys/bus/pci/devices") -> Optional[float]:
+    """Power cap in watts from the amdgpu hwmon ``power1_cap`` (microwatts); amd-smi hides
+    its limit on virtual functions such as the cloud MI300X VF."""
+    import glob
+    for path in glob.glob(f"{root}/{bdf}/hwmon/hwmon*/power1_cap") if isinstance(bdf, str) else []:
+        try:
+            with open(path) as f:
+                return round(int(f.read().strip()) / 1e6, 1) or None
+        except (OSError, ValueError):
+            continue
+    return None
 
 
 def _amdsmi_try(fn, default=None):
@@ -493,6 +511,9 @@ def _extra_fields_amdsmi(handle) -> dict:
     out["energy_j"] = round(e * res / 1e6, 1) if isinstance(e, (int, float)) and isinstance(res, (int, float)) else None
     bdf = _amdsmi_try(lambda: a.amdsmi_get_gpu_device_bdf(handle))
     out["bdf"] = bdf if isinstance(bdf, str) else None
+    out["power_limit_w"] = out["power_limit_w"] or _hwmon_power_cap(out["bdf"])
+    driver = _amdsmi_try(lambda: a.amdsmi_get_gpu_driver_info(handle)) or {}
+    out["driver_version"] = driver.get("driver_version") or None if isinstance(driver, dict) else None
     return {k: v for k, v in out.items()}
 
 

@@ -91,7 +91,7 @@ The index attribute is the first entry of each row. These are the keys of `to_di
 | rebellions | `RebellionsNPUStat` | `npu_index`, `uuid`, `device_node`, `bus_id`, `fw_version`, `location`, `util_pct`, `temp_c`, `power_w`, `pstate`, `status`, `healthy`; processes from `contexts` with their allocation and utilization |
 | furiosa | `FuriosaNPUStat` | `npu_index`, `arch`, `uuid`, `serial`, `firmware`, `bus_id`, `util_pct` (mean over processing elements), `pe_util_pct` (list, one value per processing element), `temp_c`, `power_w`, `clock_mhz`, `governor`, `liveness`, `healthy` |
 | cpu | `CPUStat` | `cpu_index`, `arch`, `cores_physical`, `cores_logical`, `core_layout` (`4P+6E` on Apple Silicon), `sockets`, `numa_nodes`, `freq_mhz`, `freq_max_mhz`, `util_pct`, `per_core_pct` (`None` when unreadable), `load_avg`, `swap_used_mb`, `swap_total_mb`, `temp_c` (Linux sensors), `power_w` (Linux RAPL when readable), `cgroup_cpu_limit`, `cgroup_mem_limit_mb`. Memory is system RAM; `mem_free_mb` is the available figure. Processes are the top five by resident memory, RSS in `gpu_mem_mb`. `torch_device` is `cpu`, `ray_resource` `CPU`, `k8s_resource` `cpu`. |
-| amd | `AMDGPUStat` | `gpu_index`, `gfx_target`, `util_pct`, `temp_c`, `power_w`, `power_limit_w`, `fan_pct`, `fan_rpm`, `clock_gfx_mhz`, `clock_max_gfx_mhz`, `clock_mem_mhz`, `mem_util_pct`, `temp_hotspot_c`, `temp_mem_c`, `ecc_uncorrected`, `ecc_corrected`, `throttled`, `healthy`, `perf_level`, `energy_j` (MI series), `pcie_gen`, `pcie_width`, `bdf` |
+| amd | `AMDGPUStat` | `gpu_index`, `gfx_target`, `driver_version`, `util_pct`, `temp_c`, `power_w`, `power_limit_w`, `fan_pct`, `fan_rpm`, `clock_gfx_mhz`, `clock_max_gfx_mhz`, `clock_mem_mhz`, `mem_util_pct`, `temp_hotspot_c`, `temp_mem_c`, `ecc_uncorrected`, `ecc_corrected`, `throttled`, `healthy`, `perf_level`, `energy_j` (MI series), `pcie_gen`, `pcie_width`, `bdf` |
 | gaudi | `GaudiAIPStat` | `aip_index` |
 | intel | `IntelGPUStat` | `device_id`, `util_pct`, `temp_c`, `power_w`, `energy_j` |
 | huawei | `HuaweiNPUStat` | `npu_id`, `chip_id`, `health`, `temp_c`, `power_w`, `ai_core_pct`, `card_type` |
@@ -158,7 +158,7 @@ stats.to_dict(redact=True)             # every device
 stats.to_json(metadata=True, redact=True)
 ```
 
-`identity()` exists on every device. `compute_capability` is the CUDA compute capability on NVIDIA, the GFX target on AMD and the architecture where the vendor reports one; a field the vendor does not report is `None` (only NVIDIA reports `driver_version` so far).
+`identity()` exists on every device. `compute_capability` is the CUDA compute capability on NVIDIA, the GFX target on AMD and the architecture where the vendor reports one; a field the vendor does not report is `None` (NVIDIA and AMD report `driver_version` so far).
 
 `redact=True` removes, at any depth, the keys in `xpustat.REDACT_KEYS`: `hostname`, `processes` (PIDs, users, command lines and containers go with them), `uuid`, `serial`, `bdf`, `bus_id`, `board_id`, `location` and `device_node`. `xpustat.redact_dict(d)` does the same to any payload you already have. A redacted payload still validates against the [JSON Schema](#json-schema).
 
