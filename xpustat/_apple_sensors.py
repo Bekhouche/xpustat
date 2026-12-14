@@ -194,6 +194,10 @@ def energy_watts(sample: float = 0.1, min_interval: float = 0.05) -> Dict[str, f
                     return dict(_ior_state.get("last_watts", {}))  # type: ignore[arg-type]
                 s1, s2, seconds = last, _ioreport_sample(), elapsed
             watts = _delta_watts(s1, s2, max(seconds, 1e-3)) if s1 and s2 else {}
+            # the deltas chain sample to sample, so their sum is exact energy since the first sample
+            total = _ior_state.setdefault("joules", {})
+            for k, w in watts.items():
+                total[k] = total.get(k, 0.0) + w * max(seconds, 1e-3)  # type: ignore[union-attr]
             if s1 and s1 is not last:
                 _load_cf().CFRelease(s1)
             if last is not None and last is not s2:
@@ -202,6 +206,12 @@ def energy_watts(sample: float = 0.1, min_interval: float = 0.05) -> Dict[str, f
             return dict(watts)
         except Exception:
             return {}
+
+
+def energy_joules() -> Dict[str, float]:
+    """Energy per block since this process first sampled IOReport, joules (the counter starts at 0)."""
+    with _LOCK:
+        return {k: round(v, 1) for k, v in dict(_ior_state.get("joules", {})).items()}  # type: ignore[arg-type]
 
 
 # ---------------------------------------------------------------------------

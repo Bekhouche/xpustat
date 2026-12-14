@@ -587,7 +587,7 @@ def test_parse_extended_query():
     assert g3["fan_pct"] == 35 and g3["pstate"] == 0 and g3["throttle_reasons"] == ["power_cap"]
     assert g3["ecc_uncorrected"] == 2 and g3["ecc_corrected"] == 17 and g3["enc_pct"] == 12
     assert _parse_extended(None) == {} and _parse_extended("") == {}
-    assert len(_EXT_FIELDS) == 12
+    assert len(_EXT_FIELDS) == 13
 
 
 def test_throttle_reason_names():

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.0 (unreleased)
+- `xpustat mcp`: a read-only Model Context Protocol server over stdio, so AI agents can find free devices, list devices, processes and alerts, and read history, locally and on the hosts given at start-up; `pip install "xpustat[mcp]"` (Python 3.10+)
+- Energy counters on more vendors: `energy_j` on Intel GPUs (`xpu-smi` metric 8, with utilization, power and temperature from the same call) and on Apple Silicon (IOReport, counted from the first reading in the process), besides NVIDIA and AMD
+- `Monitor.energy_j()`: energy per device over a run, from the counter when the device has one, otherwise power integrated over the samples (trapezoid rule) and marked `estimated`
+- `xpustat.read("cuda:0", fields=...)` reads a few fields of one device; on NVIDIA it keeps NVML open between calls. `monitor(device=...)` samples through it down to 10 ms
+- `to_dict(redact=True)` and `to_json(redact=True)` drop the hostname, processes (PIDs, users, command lines, containers), UUIDs, serials and bus IDs; `device.identity()` gives vendor, name, memory, driver version, power limit and compute capability
+- NVIDIA reports `driver_version`
+- The package ships `py.typed`, so type checkers read its annotations; `to_json(indent=None)` and the optional `XPUStatCollection` arguments are typed as such
+
 ## 0.7.3
 - A hung or slow backend no longer freezes xpustat: `query_all()` waits at most `timeout` seconds (new parameter, 30 by default) and a backend that misses it gives its last result marked stale; a backend still hung is not started again until it returns. `--doctor` keeps the same deadline
 - A backend that raises is no longer silent: `stats.backend_status` holds `ok`, `ms`, `error` and `stale` per backend, `--json --meta` adds `backend_errors` (in the schema) when a backend failed, and the table prints one line per failed backend

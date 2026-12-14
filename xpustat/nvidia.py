@@ -122,6 +122,7 @@ class NvidiaGPUStat(DeviceMixin):
         energy_j: Optional[float] = None,
         pcie_gen: Optional[int] = None,
         pcie_width: Optional[int] = None,
+        driver_version: Optional[str] = None,
     ) -> None:
         self.gpu_index = gpu_index
         self.uuid = uuid
@@ -158,6 +159,8 @@ class NvidiaGPUStat(DeviceMixin):
         self.energy_j = energy_j
         self.pcie_gen = pcie_gen
         self.pcie_width = pcie_width
+        #: Display driver version, e.g. ``"580.95.05"``.
+        self.driver_version = driver_version
 
     @property
     def throttled(self) -> Optional[bool]:
@@ -181,6 +184,7 @@ class NvidiaGPUStat(DeviceMixin):
             "uuid": self.uuid,
             "name": self.name,
             "cuda_cc": self.cuda_cc,
+            "driver_version": self.driver_version,
             "mem_used_mb": self.mem_used_mb,
             "mem_total_mb": self.mem_total_mb,
             "mem_free_mb": self.mem_free_mb,
@@ -504,7 +508,7 @@ _EXT_FIELDS = [
     "utilization.encoder", "utilization.decoder",
     "ecc.errors.uncorrected.volatile.total", "ecc.errors.corrected.volatile.total",
     "pstate", "clocks_throttle_reasons.active",
-    "pcie.link.gen.current", "pcie.link.width.current",
+    "pcie.link.gen.current", "pcie.link.width.current", "driver_version",
 ]
 
 
@@ -519,7 +523,7 @@ def _parse_extended(out: Optional[str]) -> Dict[int, dict]:
         return result
     for line in out.strip().splitlines():
         parts = [p.strip() for p in line.split(",")]
-        if len(parts) != len(_EXT_FIELDS) + 1:
+        if len(parts) not in (len(_EXT_FIELDS), len(_EXT_FIELDS) + 1):  # the shorter form: no driver_version
             continue
         try:
             idx = int(parts[0])
@@ -538,6 +542,7 @@ def _parse_extended(out: Optional[str]) -> Dict[int, dict]:
             ecc_uncorrected=_to_int(v[6]), ecc_corrected=_to_int(v[7]), pstate=pstate,
             throttle_reasons=throttle_reason_names(mask) if mask is not None else None,
             pcie_gen=_to_int(v[10]), pcie_width=_to_int(v[11]),
+            driver_version=(v[12] or None) if len(v) > 12 else None,
         )
     return result
 
@@ -627,9 +632,15 @@ def _extra_fields_nvml(handle) -> dict:
         pstate=_nvml_try(lambda: int(n.nvmlDeviceGetPerformanceState(handle))),
         throttle_reasons=throttle_reason_names(mask) if mask is not None else None,
         energy_j=round(energy_mj / 1000.0, 1) if energy_mj is not None else None,
+        driver_version=_nvml_str(n.nvmlSystemGetDriverVersion),
         pcie_gen=_nvml_try(lambda: int(n.nvmlDeviceGetCurrPcieLinkGeneration(handle))),
         pcie_width=_nvml_try(lambda: int(n.nvmlDeviceGetCurrPcieLinkWidth(handle))),
     )
+
+
+def _nvml_str(fn) -> Optional[str]:
+    v = _nvml_try(fn)
+    return (v.decode(errors="replace") if isinstance(v, bytes) else str(v)) if v else None
 
 
 def _nvml_memory_mb(handle) -> tuple:

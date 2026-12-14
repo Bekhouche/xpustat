@@ -34,8 +34,8 @@ The same, called on the class directly: `xpustat.AppleGPUStatCollection.new_quer
 | `for dev in stats` | every device, in vendor order |
 | `len(stats)`, `bool(stats)` | total device count |
 | `stats.all_devices()` | the flat list |
-| `stats.to_dict()` | JSON-ready dict keyed by vendor |
-| `stats.to_json(indent=2, metadata=False)` | the dict as a string; with `metadata=True` it is wrapped with `hostname`, `query_time` and `xpustat_version`, plus `backend_errors` when a backend raised or missed the deadline |
+| `stats.to_dict(redact=False)` | JSON-ready dict keyed by vendor; `redact=True` drops what identifies the machine (below) |
+| `stats.to_json(indent=2, metadata=False, redact=False)` | the dict as a string; with `metadata=True` it is wrapped with `hostname`, `query_time` and `xpustat_version`, plus `backend_errors` when a backend raised or missed the deadline. With `redact=True` the `hostname` is left out too |
 
 The constructor takes the eight original vendor collections as positional arguments and those added later (`apple`, `neuron`, `tpu`, `tenstorrent`, `jetson`, and any registered plugin) as keyword arguments that default to empty, so code that built a collection by hand for version 0.2 keeps working.
 
@@ -86,19 +86,19 @@ The index attribute is the first entry of each row. These are the keys of `to_di
 
 | Vendor | Class | Fields |
 |---|---|---|
-| nvidia | `NvidiaGPUStat` | `gpu_index`, `uuid`, `cuda_cc`, `util_pct`, `temp_c`, `power_w`, `power_limit_w`, `fan_pct`, `clock_sm_mhz`, `clock_mem_mhz`, `clock_max_sm_mhz`, `enc_pct`, `dec_pct`, `ecc_uncorrected`, `ecc_corrected`, `pstate`, `throttle_reasons` (`idle`, `app_clocks`, `power_cap`, `hw_slowdown`, `sync_boost`, `sw_thermal`, `hw_thermal`, `hw_power_brake`, `display_clocks`), `throttled`, `healthy`, `energy_j` (NVML only), `pcie_gen`, `pcie_width`, `mig_instances` (list of `MIGInstanceStat`: `parent_index`, `uuid`, `gpu_instance_id`, `compute_instance_id`, `profile`, memory, processes; full data on the NVML path, inventory only from `nvidia-smi -L`) |
+| nvidia | `NvidiaGPUStat` | `gpu_index`, `uuid`, `cuda_cc`, `driver_version`, `util_pct`, `temp_c`, `power_w`, `power_limit_w`, `fan_pct`, `clock_sm_mhz`, `clock_mem_mhz`, `clock_max_sm_mhz`, `enc_pct`, `dec_pct`, `ecc_uncorrected`, `ecc_corrected`, `pstate`, `throttle_reasons` (`idle`, `app_clocks`, `power_cap`, `hw_slowdown`, `sync_boost`, `sw_thermal`, `hw_thermal`, `hw_power_brake`, `display_clocks`), `throttled`, `healthy`, `energy_j` (NVML only), `pcie_gen`, `pcie_width`, `mig_instances` (list of `MIGInstanceStat`: `parent_index`, `uuid`, `gpu_instance_id`, `compute_instance_id`, `profile`, memory, processes; full data on the NVML path, inventory only from `nvidia-smi -L`) |
 | jetson | `JetsonGPUStat` | `gpu_index`, `util_pct`, `temp_c`, `power_w`, `power_rail`, `unified_memory` (always true: RAM is shared with the CPU), `engines` (NVENC, NVDEC, NVJPG, DLA, PVA, EMC: frequency, `off`, or load percent), `power_mode` from `nvpmodel` |
 | rebellions | `RebellionsNPUStat` | `npu_index`, `uuid`, `device_node`, `bus_id`, `fw_version`, `location`, `util_pct`, `temp_c`, `power_w`, `pstate`, `status`, `healthy`; processes from `contexts` with their allocation and utilization |
 | furiosa | `FuriosaNPUStat` | `npu_index`, `arch`, `uuid`, `serial`, `firmware`, `bus_id`, `util_pct` (mean over processing elements), `pe_util_pct` (list, one value per processing element), `temp_c`, `power_w`, `clock_mhz`, `governor`, `liveness`, `healthy` |
 | cpu | `CPUStat` | `cpu_index`, `arch`, `cores_physical`, `cores_logical`, `core_layout` (`4P+6E` on Apple Silicon), `sockets`, `numa_nodes`, `freq_mhz`, `freq_max_mhz`, `util_pct`, `per_core_pct` (`None` when unreadable), `load_avg`, `swap_used_mb`, `swap_total_mb`, `temp_c` (Linux sensors), `power_w` (Linux RAPL when readable), `cgroup_cpu_limit`, `cgroup_mem_limit_mb`. Memory is system RAM; `mem_free_mb` is the available figure. Processes are the top five by resident memory, RSS in `gpu_mem_mb`. `torch_device` is `cpu`, `ray_resource` `CPU`, `k8s_resource` `cpu`. |
 | amd | `AMDGPUStat` | `gpu_index`, `gfx_target`, `util_pct`, `temp_c`, `power_w`, `power_limit_w`, `fan_pct`, `fan_rpm`, `clock_gfx_mhz`, `clock_max_gfx_mhz`, `clock_mem_mhz`, `mem_util_pct`, `temp_hotspot_c`, `temp_mem_c`, `ecc_uncorrected`, `ecc_corrected`, `throttled`, `healthy`, `perf_level`, `energy_j` (MI series), `pcie_gen`, `pcie_width`, `bdf` |
 | gaudi | `GaudiAIPStat` | `aip_index` |
-| intel | `IntelGPUStat` | `device_id` |
+| intel | `IntelGPUStat` | `device_id`, `util_pct`, `temp_c`, `power_w`, `energy_j` |
 | huawei | `HuaweiNPUStat` | `npu_id`, `chip_id`, `health`, `temp_c`, `power_w`, `ai_core_pct`, `card_type` |
 | hygon | `HygonDCUStat` | `card_index` |
 | cambricon | `CambriconMLUStat` | `card_id`, `chip_id` |
 | moorethreads | `MooreThreadsGPUStat` | `gpu_id` |
-| apple | `AppleGPUStat` | `gpu_index`, `gpu_cores`, `unified_memory`, `util_pct`, `temp_c`, `power_w`, `ane_power_w` (sensors read in-process, no sudo) |
+| apple | `AppleGPUStat` | `gpu_index`, `gpu_cores`, `unified_memory`, `util_pct`, `temp_c`, `power_w`, `ane_power_w`, `energy_j` (sensors read in-process, no sudo) |
 | neuron | `NeuronDeviceStat` | `neuron_device`, `nc_count`, `neuroncore_ids`, `bdf`; `util_pct` is always `None`, `mem_used_mb` is always 0 |
 | tpu | `TPUChipStat` | `device_id`, `device_path`, `util_pct` (TensorCore duty cycle), `hbm_bw_util_pct` |
 | tenstorrent | `TenstorrentDeviceStat` | `tt_device`, `bus_id`, `board_id`, `temp_c`, `power_w`, `board_power_w`, `aiclk_mhz`; memory fields are always 0 |
@@ -143,6 +143,51 @@ The index attribute is the first entry of each row. These are the keys of `to_di
 
 The example is assembled from a query on a host with L4 GPUs; the numbers are illustrative. `mem_free_mb` was added in 0.3.0; the other keys are unchanged from 0.2.0.
 
+## Identity and redaction
+
+A published benchmark record needs to say what the hardware was, not which machine ran it.
+
+```python
+dev = xpustat.query_all().nvidia[0]
+dev.identity()
+# {"vendor": "nvidia", "name": "Tesla T4", "mem_total_mb": 15360, "driver_version": "560.35.03",
+#  "power_limit_w": 70.0, "compute_capability": "7.5"}
+
+dev.to_dict(redact=True)               # one device
+stats.to_dict(redact=True)             # every device
+stats.to_json(metadata=True, redact=True)
+```
+
+`identity()` exists on every device. `compute_capability` is the CUDA compute capability on NVIDIA, the GFX target on AMD and the architecture where the vendor reports one; a field the vendor does not report is `None` (only NVIDIA reports `driver_version` so far).
+
+`redact=True` removes, at any depth, the keys in `xpustat.REDACT_KEYS`: `hostname`, `processes` (PIDs, users, command lines and containers go with them), `uuid`, `serial`, `bdf`, `bus_id`, `board_id`, `location` and `device_node`. `xpustat.redact_dict(d)` does the same to any payload you already have. A redacted payload still validates against the [JSON Schema](#json-schema).
+
+## Reading one device fast
+
+`query_all()` initialises every backend, reads every field of every device and shuts down again: fine at the start and end of a run, too slow for every step. `xpustat.read()` reads a few fields of one device:
+
+```python
+e0 = xpustat.read("cuda:0")["energy_j"]            # {"t": 1765741200.1, "energy_j": ..., "power_w": ...}
+step()
+joules = xpustat.read("cuda:0")["energy_j"] - e0
+xpustat.read("nvidia:2", fields=("power_w", "util_pct", "mem_used_mb"))
+```
+
+The device is a framework device (`"cuda:0"`, `"npu:1"`, `"mps"`), mapped through `*_VISIBLE_DEVICES` as the framework does, or a physical `"vendor:index"`. It is resolved once per process. On NVIDIA with `nvidia-ml-py` installed, NVML stays initialised and the device handle open between calls, so `energy_j`, `power_w`, `util_pct`, `mem_used_mb`, `temp_c` and `clock_sm_mhz` cost a few NVML calls each time. Any other field or vendor runs that vendor's query. A field the device does not report is `None`; an unknown device raises `ValueError`.
+
+## Energy
+
+`energy_j` is a counter: subtract two readings to get the energy between them.
+
+| Vendor | Source | Counts from |
+|---|---|---|
+| NVIDIA | NVML `nvmlDeviceGetTotalEnergyConsumption` (not on the `nvidia-smi` path) | driver load |
+| AMD | `amdsmi` energy accumulator, or `amd-smi metric` | driver load |
+| Intel GPU | `xpu-smi dump` metric 8, "GPU Energy Consumed (J)" | as `xpu-smi` reports it (not yet checked on hardware) |
+| Apple Silicon | IOReport `Energy Model` GPU channel | the first xpustat reading in this process |
+
+For every other vendor that reports power, `Monitor.energy_j()` integrates power over the samples instead (below), and marks the result `estimated`.
+
 ## Other exports
 
 | Name | Page |
@@ -153,6 +198,8 @@ The example is assembled from a query on a host with L4 GPUs; the numbers are il
 | `xpustat.doctor.diagnose`, `format_report` | the diagnostics behind `--doctor` |
 | `xpustat.capture.capture` | the raw-output capture behind `--capture` |
 | `to_prometheus`, `xpustat.prometheus.serve` | [Prometheus](prometheus.md) |
+| `read`, `redact_dict`, `REDACT_KEYS` | this page, above |
+| `xpustat.mcp_server` | the server behind `xpustat mcp`, see [AI agents (MCP)](mcp.md) |
 | `__version__` | the version string |
 
 
@@ -173,6 +220,20 @@ for stats in xpustat.monitor(interval=1.0, count=10):   # as an iterator
 ```
 
 `xpustat.flatten(stats)` turns one collection into a flat `{"xpustat/nvidia/0/mem_used_mb": 20480, ...}` dict, the shape loggers want. `Monitor(query=...)` takes a custom callable for tests.
+
+### Energy over a run
+
+```python
+with xpustat.monitor(interval=0.5) as mon:
+    run()
+mon.energy_j()                    # {"nvidia/0": {"joules": 41250.0, "estimated": False}, "huawei/0:0": {..., "estimated": True}}
+
+with xpustat.monitor(interval=0.01, device="cuda:0") as mon:   # one device, every 10 ms, through read()
+    bench()
+mon.energy_j("cuda:0")            # {"joules": 412.5, "estimated": False}
+```
+
+`energy_j()` takes the last counter reading minus the first when the device has an energy counter. Otherwise it integrates `power_w` over the sample times with the trapezoid rule, and `estimated` is True. The estimate is only as good as the sampling: sample at least a few times per second, and make sure the start and the end of the run are sampled. A counter that went down (driver reload) falls back to the estimate. With `device=`, the monitor keeps `read()` dicts as its frames and the interval floor is 10 ms instead of 50 ms; `peak()`, `mean()` and `energy_j()` work on both kinds of frame. `summary()` includes `energy_j`.
 
 ## Training-framework callbacks
 
