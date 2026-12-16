@@ -91,6 +91,12 @@ class ProcessInfo:
         return f"{self.username}:{self.command}/{self.pid}({mem})"
 
 
+def _local_user(name: str) -> str:
+    """``MACHINE\\user`` -> ``user`` for this machine's own accounts (Windows); domain and service accounts keep theirs."""
+    domain, sep, user = (name or "").rpartition("\\")
+    return user if sep and domain.lower() == (os.environ.get("COMPUTERNAME") or "").lower() else name
+
+
 def enrich_process(pid: int, fallback_cmd: str) -> Tuple[str, str]:
     """
     Return (username, command) for a PID.
@@ -99,7 +105,7 @@ def enrich_process(pid: int, fallback_cmd: str) -> Tuple[str, str]:
     """
     try:
         p = psutil.Process(pid)
-        username = p.username()
+        username = _local_user(p.username())
         try:
             cmdline = p.cmdline()
             command = os.path.basename(cmdline[0]) if cmdline else fallback_cmd

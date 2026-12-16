@@ -15,7 +15,7 @@ Here **XPU** means any accelerator (GPU, NPU, TPU or AI chip), not Intel's XPU l
 
 | Status | Vendor | Device | CLI tool | Filter key |
 |:---:|---|---|---|---|
-| ✅ Tested | AMD | Radeon RX 7900 XTX (gfx1100) | `amd-smi` | `amd` |
+| ✅ Tested | AMD | Radeon RX 7900 XTX (gfx1100), Instinct MI300X (gfx942); Windows via WDDM | `amd-smi` | `amd` |
 | ✅ Tested | NVIDIA | NVIDIA L4 (cc8.9), TITAN V (cc7.0) | `nvidia-smi` | `nvidia` |
 | 🔲 Untested | Intel | Gaudi / Gaudi 2 / Gaudi 3 | `hl-smi` | `gaudi` |
 | 🔲 Untested | Intel | Arc / Data Center GPU | `xpu-smi` | `intel` |
@@ -35,7 +35,13 @@ Here **XPU** means any accelerator (GPU, NPU, TPU or AI chip), not Intel's XPU l
 >
 > Backends whose management tool is not installed are silently skipped.
 >
-> **Platforms:** Linux for every backend, macOS for Apple. On Windows, the CLI, the web UI and the CPU row are tested (Windows 11), and CI runs the test suite there. NVIDIA should also work on Windows, because the driver ships `nvidia-smi` and NVML (`nvml.dll`), but no Windows GPU has been tested yet. AMD, Intel and the other vendor tools are Linux-only.
+> **Platforms:** Linux for every backend, macOS for Apple.
+>
+> On Windows:
+> - **AMD and Intel GPUs** are read from the counters Windows itself keeps (WDDM): name, memory, utilization and per-process memory, but no temperature or power. This is tested on an RX 7900 XTX under Windows 11.
+> - **NVIDIA** should work, because the driver ships `nvidia-smi` and NVML, but it has not been tested on a Windows GPU yet.
+> - **The CLI, the web UI and the CPU row** are tested, and CI runs the test suite there.
+> - **The other vendors' tools** are Linux-only.
 >
 > **Apple Silicon note:** the GPU shares unified memory with the CPU, so `mem_total_mb` is the
 > machine's total RAM and `mem_used_mb` is the slice currently held by the GPU driver.

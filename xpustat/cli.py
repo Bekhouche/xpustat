@@ -300,6 +300,10 @@ def _col_health(dev) -> str:
     return "  " + " ".join(bits)
 
 
+#: On Windows the table leaves out GPU processes below this many MB (desktop apps).
+WIN_MIN_PROC_MB = 64
+
+
 def _proc_repr(p, show_user: bool, show_pid: bool, show_cmd: bool,
                full_cmd: bool = False, show_container: bool = False) -> str:
     parts: List[str] = []
@@ -335,7 +339,7 @@ def _sdk_tips(collection) -> List[str]:
     tips: List[str] = []
     if len(collection.nvidia) > 0 and not _HAS_PYNVML:
         tips.append("pip install nvidia-ml-py  → faster NVIDIA queries (direct NVML, no subprocess)")
-    if len(collection.amd) > 0 and not _HAS_AMDSMI:
+    if getattr(collection.amd, "backend", None) == "subprocess" and not _HAS_AMDSMI:   # not on WDDM (Windows)
         tips.append("pip install amdsmi        → faster AMD queries (ROCm Python bindings, no subprocess)")
     return tips
 
@@ -409,6 +413,8 @@ def _render(
                 continue
             idx, name, arch_tag, used, total, util, temp, power, procs = _fields(vendor, dev)
             name, arch_tag = _safe(str(name)), _safe(arch_tag)
+            if sys.platform == "win32":   # every app that draws is a GPU process there; --json keeps them all
+                procs = [p for p in procs if (p.gpu_mem_mb or 0) >= WIN_MIN_PROC_MB]
 
             if len(name) > _NAME_W:
                 name = name[:_NAME_W - 1] + "…"

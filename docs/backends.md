@@ -34,9 +34,10 @@ The module name is read from `/proc/device-tree/model`. The backend only runs on
 | | |
 |---|---|
 | Key | `amd` |
-| Status | tested on Radeon RX 7900 XTX (gfx1100) and Radeon AI PRO R9700 (gfx1201) with amd-smi 27.0.0 on ROCm 10.0.0 |
+| Status | tested on Radeon RX 7900 XTX (gfx1100) and Radeon AI PRO R9700 (gfx1201) with amd-smi 27.0.0 on ROCm 10.0.0, and on an Instinct MI300X VF (gfx942) with amd-smi 27.2.0 on ROCm 10.2.0; on Windows, tested through WDDM on the RX 7900 XTX (Windows 11) |
 | Fast path | `amdsmi` Python bindings when importable |
 | Fallback | `amd-smi static --json`, `amd-smi metric --json` and `amd-smi process --json`, run concurrently |
+| Windows | DXGI and the WDDM performance counters (`backend = "wddm"`), see [Windows](#windows) |
 | Fields | `gfx_target`, `util_pct`, `temp_c` (edge, else hotspot), `power_w` (socket power), fan percent and rpm, graphics and memory clocks, memory-controller activity, hotspot and VRAM temperatures, ECC counts, `throttled` from `power.throttle_status`, perf level, PCIe generation and width, power limit, energy on cards that report it, BDF; per-process VRAM, command line, RSS, container |
 
 Both JSON shapes of `amd-smi` are read: `{"gpu_data": [...]}` and the top-level list printed by ROCm 6.0 to 6.3. On the `amdsmi` path, `fan_rpm` comes from `amdsmi_get_gpu_fan_rpms` and `fan_pct` from the relative fan speed over its maximum. Each `amd-smi` call takes about 150 to 165 ms on ROCm 10; concurrent execution brought the query from 460 ms to 167 ms. Sections that `amd-smi` reports as `"N/A"` (for example `usage` on an integrated GPU) are tolerated, which is why an APU shows `N/A` for utilization rather than being dropped.
@@ -56,10 +57,29 @@ Both JSON shapes of `amd-smi` are read: `{"gpu_data": [...]}` and the top-level 
 |---|---|
 | Key | `intel` |
 | Status | untested |
-| Command | `xpu-smi discovery -j` to list devices, then one sample of metric 18 per device with `xpu-smi dump -d <id> -m 18 -n 1`, and `xpu-smi discovery -d <id>` for the total memory |
-| Fields | memory only |
+| Command | `xpu-smi discovery -j` to list devices, then one sample per device with `xpu-smi dump -d <id> -m 0,1,3,8,18 -n 1` (utilization, power, core temperature, energy consumed, memory used), and `xpu-smi discovery -d <id>` for the total memory |
+| Windows | DXGI and the WDDM performance counters, see [Windows](#windows); untested |
+| Fields | memory, `util_pct`, `power_w`, `temp_c`, `energy_j` (on Windows: memory and `util_pct`) |
 
 Intel released XPU Manager 2.0 in 2026 with the same `xpu-smi` command name; the backend was written against the 1.x output and has not been checked against 2.0.
+
+## Windows
+
+AMD and Intel ship `amd-smi`, `amdsmi` and `xpu-smi` for Linux only. On Windows, the `amd` and `intel` backends read what Windows itself keeps for every GPU:
+
+- **DXGI** (`IDXGIFactory1::EnumAdapters1`) gives the name, PCI vendor id, dedicated VRAM and the adapter LUID.
+- **The PDH counters** `GPU Adapter Memory`, `GPU Engine` and `GPU Process Memory` give memory used, utilization and per-process memory. Their instance names carry the same LUID.
+
+How the values are computed:
+- **Utilization** is the busiest engine, summed over processes, as Task Manager shows it.
+- **Processes** using at least 1 MB of dedicated memory are listed (AMD only for now), with their busiest engine as `sm_pct`. Every app that draws on screen counts as a GPU process on Windows, so the terminal table leaves out those under 64 MB (`WIN_MIN_PROC_MB` in `xpustat.cli`). `--json` keeps all of them.
+- **Temperature, power and energy are missing.** WDDM has none of them, so they are `None`.
+
+Which GPUs are read:
+- NVIDIA GPUs are left to NVML.
+- The Microsoft Basic Render Driver is skipped.
+
+Everything goes through `ctypes`, with no extra dependency. The counter query stays open between calls: the first query in a process takes about 1.1 s while Windows sets up the counters, and later ones about 3 ms. Do not use `Win32_VideoController.AdapterRAM` for the total: it is a 32-bit field and reports 4 GB for a 24 GB card.
 
 ## Huawei Ascend
 
