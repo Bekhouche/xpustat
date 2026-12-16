@@ -239,6 +239,7 @@ def test_doctor_on_windows_names_wddm_not_the_linux_tools(monkeypatch, platform)
     from xpustat import doctor, xpu
     for name, cls in xpu._BACKENDS:
         monkeypatch.setattr(cls, "new_query", classmethod(lambda c: c([])))
+    monkeypatch.setattr(doctor.shutil, "which", lambda name: None)   # shutil.which breaks under a faked win32 on POSIX
     monkeypatch.setattr(sys, "platform", platform)
     amd, intel = (next(r for r in doctor.diagnose(include_cpu=False) if r["backend"] == k) for k in ("amd", "intel"))
     text = doctor.format_report([amd, intel])
