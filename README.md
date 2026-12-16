@@ -16,7 +16,7 @@ Here **XPU** means any accelerator (GPU, NPU, TPU or AI chip), not Intel's XPU l
 | Status | Vendor | Device | CLI tool | Filter key |
 |:---:|---|---|---|---|
 | ✅ Tested | AMD | Radeon RX 7900 XTX (gfx1100), Instinct MI300X (gfx942); Windows via WDDM | `amd-smi` | `amd` |
-| ✅ Tested | NVIDIA | NVIDIA L4 (cc8.9), TITAN V (cc7.0) | `nvidia-smi` | `nvidia` |
+| ✅ Tested | NVIDIA | NVIDIA L4 (cc8.9), TITAN V (cc7.0), 2× Tesla T4 (cc7.5) | `nvidia-smi` | `nvidia` |
 | 🔲 Untested | Intel | Gaudi / Gaudi 2 / Gaudi 3 | `hl-smi` | `gaudi` |
 | 🔲 Untested | Intel | Arc / Data Center GPU | `xpu-smi` | `intel` |
 | ✅ Tested | Huawei | Ascend 910B2 | `ascend-dmi` / `npu-smi` | `huawei` |

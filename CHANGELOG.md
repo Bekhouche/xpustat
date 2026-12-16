@@ -4,7 +4,7 @@
 - Windows: AMD and Intel GPUs are listed through DXGI and the WDDM performance counters (`backend = "wddm"`): name, memory, utilization and, on AMD, processes with their GPU memory; no temperature or power. Before, a Windows PC with an AMD or Intel GPU showed "no accelerators detected"
 - AMD: on the `amdsmi` path, a GPU with a running process was named after that process
 - AMD: `power_limit_w` falls back to the hwmon `power1_cap` when `amd-smi` hides its limit (MI300X VF); `driver_version` on AMD
-- Tested on an AMD Instinct MI300X VF with ROCm 10.2.0 and amd-smi 27.2.0
+- Tested on an AMD Instinct MI300X VF with ROCm 10.2.0 and amd-smi 27.2.0 (its recorded output is a test fixture) and on 2× Tesla T4 (Kaggle)
 
 ## 0.8.0
 - `xpustat mcp`: a read-only Model Context Protocol server over stdio, so AI agents can find free devices, list devices, processes and alerts, and read history, locally and on the hosts given at start-up; `pip install "xpustat[mcp]"` (Python 3.10+)
