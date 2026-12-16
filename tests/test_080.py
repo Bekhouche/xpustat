@@ -192,3 +192,55 @@ def test_redact_drops_machine_details():
 
 def test_py_typed_ships():
     assert (pathlib.Path(xpustat.__file__).parent / "py.typed").exists()
+
+
+class _FakeAmdSmi:
+    AmdSmiMemoryType = types.SimpleNamespace(VRAM="vram")
+    AmdSmiTemperatureType = types.SimpleNamespace(EDGE="edge", HOTSPOT="hotspot")
+    AmdSmiTemperatureMetric = types.SimpleNamespace(CURRENT="current")
+
+    def __init__(self):
+        self.inits = 0
+
+    def amdsmi_init(self):
+        self.inits += 1
+
+    def amdsmi_shut_down(self):
+        self.inits -= 1
+
+    def amdsmi_get_processor_handles(self):
+        return ["h0"]
+
+    def amdsmi_get_energy_count(self, h):   # MI300X VF numbers: counter_resolution in microjoules
+        return {"energy_accumulator": 95774040918827, "counter_resolution": 15.3, "timestamp": 1}
+
+    def amdsmi_get_power_info(self, h):
+        return {"average_socket_power": "N/A", "current_socket_power": 742}
+
+    def amdsmi_get_gpu_activity(self, h):
+        return {"gfx_activity": 100}
+
+    def amdsmi_get_gpu_memory_usage(self, h, kind):
+        return 8978 * 1024 * 1024
+
+    def amdsmi_get_temp_metric(self, h, sensor, metric):
+        if sensor == "edge":
+            raise RuntimeError("AMDSMI_STATUS_NOT_SUPPORTED")
+        return 57
+
+
+def test_read_keeps_amdsmi_open(monkeypatch):
+    from xpustat import amd
+    fake = _FakeAmdSmi()
+    monkeypatch.setattr(amd, "_HAS_AMDSMI", True)
+    monkeypatch.setattr(amd, "_amdsmi", fake, raising=False)
+    monkeypatch.setattr(_read, "_HANDLES", {})
+    monkeypatch.setattr(_read, "_RESOLVED", {})
+    monkeypatch.setattr(xpu, "query", lambda vendor: pytest.fail("the amdsmi path must not run a full query"))
+    a = xpustat.read("amd:0", fields=("energy_j", "power_w", "util_pct", "mem_used_mb", "temp_c"))
+    b = xpustat.read("amd/0")
+    assert a["energy_j"] == pytest.approx(95774040918827 * 15.3 / 1e6) and a["power_w"] == 742.0
+    assert (a["util_pct"], a["mem_used_mb"], a["temp_c"]) == (100, 8978, 57) and set(b) == {"t", "energy_j", "power_w"}
+    assert fake.inits == 1
+    _read._shutdown()
+    assert fake.inits == 0

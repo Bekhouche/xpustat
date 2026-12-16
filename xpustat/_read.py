@@ -11,9 +11,10 @@ _read.py — read a few fields of one device, fast enough to call every step.
 
 :func:`query_all` initialises every backend, reads every field of every device
 and shuts down again, which takes tens to hundreds of milliseconds. ``read``
-resolves the device once and, on NVIDIA with ``nvidia-ml-py`` installed, keeps
-NVML initialised and the device handle open, so a call costs a few NVML calls
-(well under a millisecond). Other vendors fall back to querying their backend.
+resolves the device once and, on NVIDIA with ``nvidia-ml-py`` or AMD with
+``amdsmi`` installed, keeps the library initialised and the device handle open,
+so a call costs a few library calls. Other vendors fall back to querying their
+backend.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ from ._device import TORCH_DEVICE_TYPE
 
 _LOCK = threading.Lock()
 _RESOLVED: Dict[str, Tuple[str, str]] = {}   # device string -> (vendor, index label)
-_HANDLES: Dict[int, Any] = {}                # NVML index -> handle, while NVML stays initialised
+_HANDLES: Dict[Tuple[str, int], Any] = {}    # (vendor, index) -> handle, while that library stays initialised
 
 
 def _nvml_fields(n: Any) -> Dict[str, Callable[[Any], Any]]:
@@ -41,31 +42,84 @@ def _nvml_fields(n: Any) -> Dict[str, Callable[[Any], Any]]:
     }
 
 
-def _shutdown() -> None:
-    with _LOCK:
-        if _HANDLES:
-            _HANDLES.clear()
+def _amdsmi_fields(a: Any) -> Dict[str, Callable[[Any], Any]]:
+    """The same calls and fallbacks as the amdsmi path of :mod:`xpustat.amd`."""
+    from .amd import _float_or_none
+
+    def energy(h: Any) -> float:
+        e = a.amdsmi_get_energy_count(h)
+        return e["energy_accumulator"] * e["counter_resolution"] / 1e6
+
+    def power(h: Any) -> Optional[float]:
+        p = a.amdsmi_get_power_info(h)
+        return next((w for w in (_float_or_none(p.get(k)) for k in ("average_socket_power", "current_socket_power"))
+                     if w is not None), None)
+
+    def temp(h: Any) -> Optional[int]:
+        for sensor in ("EDGE", "HOTSPOT"):   # MI-series parts have no edge sensor
             try:
-                from .nvidia import _pynvml
-                _pynvml.nvmlShutdown()
+                return int(a.amdsmi_get_temp_metric(h, getattr(a.AmdSmiTemperatureType, sensor),
+                                                    a.AmdSmiTemperatureMetric.CURRENT))
             except Exception:
                 pass
+        return None
+
+    return {
+        "energy_j": energy,
+        "power_w": power,
+        "util_pct": lambda h: int(a.amdsmi_get_gpu_activity(h)["gfx_activity"]),
+        "mem_used_mb": lambda h: a.amdsmi_get_gpu_memory_usage(h, a.AmdSmiMemoryType.VRAM) // (1024 * 1024),
+        "temp_c": temp,
+    }
 
 
-def _nvml_handle(index: int) -> Any:
-    """The NVML handle of *index*; NVML is initialised once and shut down at exit (NVML counts the inits)."""
-    from .nvidia import _pynvml  # callers check _HAS_PYNVML first
-    if index not in _HANDLES:
-        if not _HANDLES:
-            _pynvml.nvmlInit()
+def _native(vendor: str) -> Optional[Tuple[Any, Dict[str, Callable[[Any], Any]]]]:
+    """``(library, field getters)`` for a vendor whose binding is importable, else None."""
+    if vendor == "nvidia":
+        from . import nvidia
+        return (nvidia._pynvml, _nvml_fields(nvidia._pynvml)) if nvidia._HAS_PYNVML else None
+    if vendor == "amd":
+        from . import amd
+        return (amd._amdsmi, _amdsmi_fields(amd._amdsmi)) if amd._HAS_AMDSMI else None
+    return None
+
+
+def _init(vendor: str, lib: Any) -> None:
+    (lib.nvmlInit if vendor == "nvidia" else lib.amdsmi_init)()
+
+
+def _close(vendor: str, lib: Any) -> None:
+    (lib.nvmlShutdown if vendor == "nvidia" else lib.amdsmi_shut_down)()
+
+
+def _shutdown() -> None:
+    with _LOCK:
+        for vendor in {v for v, _ in _HANDLES}:
+            try:
+                native = _native(vendor)
+                if native:
+                    _close(vendor, native[0])
+            except Exception:
+                pass
+        _HANDLES.clear()
+
+
+def _handle(vendor: str, lib: Any, index: int) -> Any:
+    """The handle of *index*; the library is initialised once per process and shut down at exit
+    (NVML and amdsmi count their inits, so the backends' own init/shutdown pairs are unaffected)."""
+    if (vendor, index) not in _HANDLES:
+        first = not any(v == vendor for v, _ in _HANDLES)
+        if first:
+            _init(vendor, lib)
             atexit.register(_shutdown)
         try:
-            _HANDLES[index] = _pynvml.nvmlDeviceGetHandleByIndex(index)
+            _HANDLES[(vendor, index)] = (lib.nvmlDeviceGetHandleByIndex(index) if vendor == "nvidia"
+                                         else lib.amdsmi_get_processor_handles()[index])
         except Exception:
-            if not _HANDLES:
-                _pynvml.nvmlShutdown()
+            if first:
+                _close(vendor, lib)
             raise
-    return _HANDLES[index]
+    return _HANDLES[(vendor, index)]
 
 
 def _resolve(device: str) -> Tuple[str, str]:
@@ -103,26 +157,25 @@ def read(device: str, fields: Sequence[str] = ("energy_j", "power_w")) -> Dict[s
     ``"vendor:index"`` (``"nvidia:2"``). A field the device does not report is
     ``None``. Raises ``ValueError`` for a device that does not exist.
 
-    On NVIDIA with ``nvidia-ml-py``, ``energy_j``, ``power_w``, ``util_pct``,
-    ``mem_used_mb``, ``temp_c`` and ``clock_sm_mhz`` come straight from NVML
-    with the handle kept open; any other field, or vendor, runs that vendor's
-    query, so it costs as much as ``xpustat.query(vendor)``.
+    On NVIDIA with ``nvidia-ml-py`` and on AMD with the ``amdsmi`` binding,
+    ``energy_j``, ``power_w``, ``util_pct``, ``mem_used_mb`` and ``temp_c``
+    (and ``clock_sm_mhz`` on NVIDIA) come straight from the library with the
+    handle kept open; any other field, or vendor, runs that vendor's query,
+    so it costs as much as ``xpustat.query(vendor)``.
     """
     vendor, label = _resolve(device)
-    if vendor == "nvidia":
-        from . import nvidia
-        if nvidia._HAS_PYNVML:   # _pynvml exists only then
-            getters = _nvml_fields(nvidia._pynvml)
-            if all(f in getters for f in fields):
-                with _LOCK:
-                    h = _nvml_handle(int(label))
-                    out: Dict[str, Any] = {"t": time.time()}
-                    for f in fields:
-                        try:
-                            out[f] = getters[f](h)
-                        except Exception:
-                            out[f] = None
-                return out
+    native = _native(vendor) if label.isdigit() else None
+    if native and all(f in native[1] for f in fields):
+        lib, getters = native
+        with _LOCK:
+            h = _handle(vendor, lib, int(label))
+            out: Dict[str, Any] = {"t": time.time()}
+            for f in fields:
+                try:
+                    out[f] = getters[f](h)
+                except Exception:
+                    out[f] = None
+        return out
     from .xpu import query
     for d in query(vendor):
         if d.index_label == label:

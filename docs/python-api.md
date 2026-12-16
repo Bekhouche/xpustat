@@ -173,7 +173,7 @@ joules = xpustat.read("cuda:0")["energy_j"] - e0
 xpustat.read("nvidia:2", fields=("power_w", "util_pct", "mem_used_mb"))
 ```
 
-The device is a framework device (`"cuda:0"`, `"npu:1"`, `"mps"`), mapped through `*_VISIBLE_DEVICES` as the framework does, or a physical `"vendor:index"`. It is resolved once per process. On NVIDIA with `nvidia-ml-py` installed, NVML stays initialised and the device handle open between calls, so `energy_j`, `power_w`, `util_pct`, `mem_used_mb`, `temp_c` and `clock_sm_mhz` cost a few NVML calls each time. Any other field or vendor runs that vendor's query. A field the device does not report is `None`; an unknown device raises `ValueError`.
+The device is a framework device (`"cuda:0"`, `"npu:1"`, `"mps"`), mapped through `*_VISIBLE_DEVICES` as the framework does, or a physical `"vendor:index"`. It is resolved once per process. On NVIDIA with `nvidia-ml-py` installed, NVML stays initialised and the device handle open between calls, so `energy_j`, `power_w`, `util_pct`, `mem_used_mb`, `temp_c` and `clock_sm_mhz` cost a few NVML calls each time. On AMD with the `amdsmi` package, the same holds for `energy_j`, `power_w`, `util_pct`, `mem_used_mb` and `temp_c` through amdsmi. Any other field or vendor runs that vendor's query. A field the device does not report is `None`; an unknown device raises `ValueError`.
 
 ## Energy
 
