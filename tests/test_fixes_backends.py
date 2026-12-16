@@ -1,10 +1,11 @@
 """Regression tests for vendor-backend parsing fixes (crafted tool outputs, fake bindings)."""
 import json
+import pathlib
 from types import SimpleNamespace
 
 import psutil
 
-from xpustat import visible_devices_env
+from xpustat import ProcessInfo, visible_devices_env
 from xpustat import amd as amd_mod
 from xpustat import cpu as cpu_mod
 from xpustat import huawei as hw_mod
@@ -408,3 +409,20 @@ def test_amd_vf_power_cap_from_hwmon_and_driver_version(tmp_path, monkeypatch):
               "bus": {"bdf": "0000:83:00.0", "max_pcie_width": 16}}
     extra = amd_mod._extra_fields_json(static, {"gpu": 0, "power": {"socket_power": {"value": 142, "unit": "W"}}})
     assert extra["power_limit_w"] == 750.0 and extra["driver_version"] == "7.1.3.31500000"
+
+
+def test_amd_smi_recorded_on_mi300x_vf_under_load(monkeypatch):
+    # amd-smi 27.2.0 / ROCm 10.2.0 on an AMD Developer Cloud MI300X VF, during an 8 GiB HIP load
+    # (serial removed); the VF hides "limit" and "energy", the cap comes from hwmon
+    data = json.loads((pathlib.Path(__file__).parent / "data" / "amd_mi300x_vf_rocm10.2.json").read_text())
+    monkeypatch.setattr(amd_mod.shutil, "which", lambda name: "/opt/rocm/bin/amd-smi")
+    monkeypatch.setattr(amd_mod.sys, "platform", "linux")
+    monkeypatch.setattr(AMDGPUStatCollection, "_run_amd_smi", staticmethod(lambda args: data[args[0]]))
+    monkeypatch.setattr(amd_mod, "_hwmon_power_cap", lambda bdf: 750.0 if bdf == "0000:83:00.0" else None)
+    monkeypatch.setattr(amd_mod, "enrich_full", lambda pid, cmd, **kw: ProcessInfo(pid, "root", cmd, kw["gpu_mem_mb"]))
+    (g,) = AMDGPUStatCollection._query_subprocess()
+    assert (g.name, g.gfx_target, g.driver_version) == ("AMD Instinct MI300X VF", "gfx942", "7.1.3.31500000")
+    assert (g.util_pct, g.power_w, g.power_limit_w, g.temp_c, g.temp_mem_c) == (100, 740.0, 750.0, 58, 40)
+    assert g.mem_total_mb == 196288 and g.mem_used_mb > 8000 and g.energy_j is None
+    assert [(p.command, p.gpu_mem_mb) for p in g.processes] == [("/work/burn", 8141)]
+    assert g.identity()["compute_capability"] == "gfx942"

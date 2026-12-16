@@ -9,12 +9,14 @@ Status legend: **tested** means run on the named hardware by the authors; **unte
 | | |
 |---|---|
 | Key | `nvidia` |
-| Status | tested on NVIDIA L4 (compute capability 8.9) and TITAN V (7.0) |
+| Status | tested on NVIDIA L4 (compute capability 8.9), TITAN V (7.0) and 2× Tesla T4 (7.5, driver 580.178, Kaggle) |
 | Fast path | `nvidia-ml-py` (NVML) when importable |
 | Fallback | `nvidia-smi --query-gpu=index,uuid,name,compute_cap,memory.used,memory.total,utilization.gpu,temperature.gpu,power.draw,power.limit --format=csv,noheader,nounits` and `nvidia-smi --query-compute-apps=gpu_uuid,pid,process_name,used_gpu_memory --format=csv,noheader,nounits`, run concurrently |
 | Fields | `uuid`, `cuda_cc`, `util_pct`, `temp_c`, `power_w`, `power_limit_w`, fan, SM and memory clocks, encoder/decoder load, ECC counts, P-state, throttle reasons, PCIe link, energy (NVML only); per process: memory, SM/memory/codec utilization, command line, RSS, container |
 
 On a seven-GPU host, the two `nvidia-smi` calls take about 154 ms and 97 ms; running them concurrently brought the query from 246 ms to 172 ms. The NVML path took 123 ms on the same host. The extended fields come from a third `nvidia-smi --query-gpu` call kept separate from the base one, so a driver that rejects a newer field loses only those columns, and per-process utilization from `nvidia-smi pmon -c 1`; both run in the same concurrent batch. A driver that rejects `compute_cap` in the base query (R470 and older) gets the query again without it, and `cuda_cc` is then `None`. Memory that `nvidia-smi` prints as `[N/A]` (unified-memory parts such as the DGX Spark GB10) reads 0 and the GPU is still listed. NVML memory uses `nvmlMemory_v2` when the binding and driver support it, so `mem_used_mb` excludes driver-reserved memory as `nvidia-smi` does; older bindings fall back to the v1 call. `throttled` is `None` when the driver does not report throttle reasons. On the NVML path, `nvmlDeviceGetProcessUtilization` returns samples only for recently active processes, so `sm_pct` can be `None` for an idle one.
+
+On 2× Tesla T4 (Kaggle, NVML path), one process spanning both GPUs shows under each with its own memory, utilization and the container's PIDs; xpustat and `nvidia-smi` differ by 1 MiB on memory used because xpustat floors bytes to MiB. Under load the T4 shows the `power_cap` throttle reason at 67 of 70 W.
 
 On the NVML path, a GPU in MIG mode also lists its compute instances in `mig_instances`, each with its `MIG-` UUID, GPU-instance and compute-instance ids, memory and processes. The `nvidia-smi` path lists them from `nvidia-smi -L` with the profile name and UUID only; memory used is 0 and the total is read from the profile name. This was written from the NVML API and has not been run on a MIG-enabled GPU; the L4 used for testing does not support MIG.
 
@@ -39,6 +41,8 @@ The module name is read from `/proc/device-tree/model`. The backend only runs on
 | Fallback | `amd-smi static --json`, `amd-smi metric --json` and `amd-smi process --json`, run concurrently |
 | Windows | DXGI and the WDDM performance counters (`backend = "wddm"`), see [Windows](#windows) |
 | Fields | `gfx_target`, `util_pct`, `temp_c` (edge, else hotspot), `power_w` (socket power), fan percent and rpm, graphics and memory clocks, memory-controller activity, hotspot and VRAM temperatures, ECC counts, `throttled` from `power.throttle_status`, perf level, PCIe generation and width, power limit, energy on cards that report it, BDF; per-process VRAM, command line, RSS, container |
+
+On the MI300X VF (AMD Developer Cloud), `amd-smi` 27.2 hides `--limit` and `--energy`. The power limit then comes from hwmon `power1_cap`, and `energy_j` is available only through the `amdsmi` binding. Over a 25 s load, the counter's difference agreed with integrated power to within 0.4 %. The recorded output is a test fixture, `tests/data/amd_mi300x_vf_rocm10.2.json`.
 
 Both JSON shapes of `amd-smi` are read: `{"gpu_data": [...]}` and the top-level list printed by ROCm 6.0 to 6.3. On the `amdsmi` path, `fan_rpm` comes from `amdsmi_get_gpu_fan_rpms` and `fan_pct` from the relative fan speed over its maximum. Each `amd-smi` call takes about 150 to 165 ms on ROCm 10; concurrent execution brought the query from 460 ms to 167 ms. Sections that `amd-smi` reports as `"N/A"` (for example `usage` on an integrated GPU) are tolerated, which is why an APU shows `N/A` for utilization rather than being dropped.
 
