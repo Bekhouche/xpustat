@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from typing import List, Optional
 
@@ -177,8 +178,11 @@ class AMDGPUStatCollection:
         """
         Query AMD GPUs.  Uses ``amdsmi`` Python bindings when available,
         falls back to ``amd-smi`` subprocess.  Returns an empty collection
-        if neither is present or the query fails.
+        if neither is present or the query fails. On Windows, where AMD ships
+        neither, the GPUs come from the WDDM counters (``backend = "wddm"``).
         """
+        if sys.platform == "win32":
+            return cls._query_wddm()
         if _HAS_AMDSMI:
             try:
                 return cls._query_amdsmi()
@@ -186,6 +190,16 @@ class AMDGPUStatCollection:
                 pass  # fall through to subprocess
 
         return cls._query_subprocess()
+
+    @classmethod
+    def _query_wddm(cls) -> "AMDGPUStatCollection":
+        """Name, memory, utilization and processes; WDDM has no temperature or power."""
+        from . import _wddm
+        gpus = [AMDGPUStat(gpu_index=a["index"], name=a["name"], mem_used_mb=a["mem_used_mb"],
+                           mem_total_mb=a["mem_total_mb"], util_pct=a["util_pct"],
+                           processes=[enrich_full(pid, "", gpu_mem_mb=mb, sm_pct=u) for pid, mb, u in a["processes"]])
+                for a in _wddm.query(_wddm.AMD)]
+        return cls(gpus, backend="wddm" if gpus else "none")
 
     # ------------------------------------------------------------------
     # Fast path — amdsmi Python bindings (ships with ROCm)

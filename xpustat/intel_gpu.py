@@ -2,6 +2,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 from typing import Dict, Optional
 from ._device import DeviceMixin
 
@@ -93,7 +94,14 @@ class IntelGPUStatCollection:
         """
         Query xpu-smi and return an IntelGPUStatCollection.
         Returns an empty collection if xpu-smi is not installed or fails.
+        On Windows the GPUs come from the WDDM counters instead.
         """
+        if sys.platform == "win32":
+            from . import _wddm
+            # shortcut: no processes on Intel yet (its schema has none), add them with the Intel Windows test
+            return cls([IntelGPUStat(device_id=a["index"], name=a["name"], mem_used_mb=a["mem_used_mb"],
+                                     mem_total_mb=a["mem_total_mb"], util_pct=a["util_pct"])
+                        for a in _wddm.query(_wddm.INTEL)])
         if shutil.which("xpu-smi") is None:
             return cls([])
 

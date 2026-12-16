@@ -44,6 +44,7 @@ def test_intel_dump_fields(monkeypatch):
     assert _parse_dump(None) == {} and _parse_dump("Timestamp, DeviceId\n") == {}
     outs = {"discovery -j": json.dumps({"device_list": [{"device_id": 0, "device_name": "Intel Arc A770"}]}),
             "dump -d 0 -m 0,1,3,8,18 -n 1": DUMP, "discovery -d 0": "Memory Physical Size: 16288.00 MiB"}
+    monkeypatch.setattr("sys.platform", "linux")   # the xpu-smi path; Windows reads WDDM
     monkeypatch.setattr("shutil.which", lambda name: "/usr/bin/xpu-smi")
     monkeypatch.setattr(IntelGPUStatCollection, "_run", staticmethod(lambda *a, **kw: outs.get(" ".join(a))))
     g = IntelGPUStatCollection.new_query()[0]
