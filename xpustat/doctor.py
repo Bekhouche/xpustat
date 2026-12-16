@@ -23,9 +23,9 @@ from ._device import VISIBLE_DEVICES_ENV
 #: version or a cheap probe, the optional Python binding, platform notes.
 _CHECKS: Dict[str, dict] = {
     "nvidia":       {"tools": ["nvidia-smi"], "probe": ["--version"], "binding": "pynvml", "binding_pkg": "nvidia-ml-py"},
-    "amd":          {"tools": ["amd-smi"], "probe": ["version"], "binding": "amdsmi", "binding_pkg": "amdsmi"},
+    "amd":          {"tools": ["amd-smi"], "probe": ["version"], "binding": "amdsmi", "binding_pkg": "amdsmi", "wddm": True},
     "gaudi":        {"tools": ["hl-smi"], "probe": ["--version"]},
-    "intel":        {"tools": ["xpu-smi"], "probe": ["--version"]},
+    "intel":        {"tools": ["xpu-smi"], "probe": ["--version"], "wddm": True},
     "huawei":       {"tools": ["ascend-dmi", "npu-smi"], "probe": ["info", "-h"]},
     "hygon":        {"tools": ["hy-smi"], "probe": ["--version"]},
     "cambricon":    {"tools": ["cnmon", "/usr/local/neuware/bin/cnmon"], "probe": ["version"]},
@@ -73,6 +73,10 @@ def diagnose(include_cpu: bool = True) -> List[dict]:
     env = os.environ
     for name, cls in list(xpu._BACKENDS) + list(xpu._PLUGIN_BACKENDS.items()) + ([("cpu", xpu.CPUStatCollection)] if include_cpu else []):
         check = _CHECKS.get(name, {"tools": [], "probe": None})
+        if check.get("wddm") and sys.platform == "win32":   # the vendor tools are Linux-only; Windows is read through WDDM
+            check = {"tools": [], "probe": None,
+                     "note": "Windows: read through DXGI and the WDDM counters (no vendor tool needed); "
+                             "no temperature or power"}
         entry: Dict[str, Any] = {"backend": name, "tools": [], "binding": None, "env": {}, "notes": []}
         plat = check.get("platform")
         if plat and not sys.platform.startswith(plat):

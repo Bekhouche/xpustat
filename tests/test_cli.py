@@ -232,3 +232,18 @@ def test_remote_ssh_parses_output(monkeypatch):
     hosts = remote.query_ssh(["ok", "bad"], include_cpu=True)
     assert hosts[0].ok and hosts[0].devices["apple"][0]["name"] == "M5"
     assert hosts[1].error.startswith("ssh: connect")
+
+
+@pytest.mark.parametrize("platform", ["win32", "linux"])
+def test_doctor_on_windows_names_wddm_not_the_linux_tools(monkeypatch, platform):
+    from xpustat import doctor, xpu
+    for name, cls in xpu._BACKENDS:
+        monkeypatch.setattr(cls, "new_query", classmethod(lambda c: c([])))
+    monkeypatch.setattr(sys, "platform", platform)
+    amd, intel = (next(r for r in doctor.diagnose(include_cpu=False) if r["backend"] == k) for k in ("amd", "intel"))
+    text = doctor.format_report([amd, intel])
+    if platform == "win32":
+        assert amd["binding"] is None and amd["tools"] == [] and "WDDM" in amd["notes"][0]
+        assert "pip install amdsmi" not in text and "xpu-smi" not in text
+    else:
+        assert amd["binding"]["module"] == "amdsmi" and intel["tools"][0]["name"] == "xpu-smi"
