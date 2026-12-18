@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><link rel="canonical" href="https://salah.bekhouche.com/xpustat/mcp/" />
+      <link rel="shortcut icon" href="../img/favicon.ico" />
+    <title>AI agents (MCP) - xpustat</title>
+    <link rel="stylesheet" href="../css/theme.css" />
+    <link rel="stylesheet" href="../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "AI agents (MCP)";
+        var mkdocs_page_input_path = "mcp.md";
+        var mkdocs_page_url = "/xpustat/mcp/";
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href=".." class="icon icon-home"> xpustat
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="..">Overview</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../installation/">Installation</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../cli/">Command line</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../python-api/">Python API</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../device-selection/">Device selection</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../prometheus/">Prometheus</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../web-ui/">Web UI</a>
+                </li>
+              </ul>
+              <ul class="current">
+                <li class="toctree-l1 current"><a class="reference internal current" href="#">AI agents (MCP)</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#install-and-connect">Install and connect</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#tools">Tools</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#safety">Safety</a>
+    </li>
+    </ul>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../deployment/">Deployment</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../backends/">Backends</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../contributing/">Contributing</a>
+                </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="..">xpustat</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href=".." class="icon icon-home" aria-label="Docs"></a></li>
+      <li class="breadcrumb-item active">AI agents (MCP)</li>
+    <li class="wy-breadcrumbs-aside">
+          <a href="https://github.com/Bekhouche/xpustat/edit/master/docs/mcp.md" class="icon icon-github"> Edit on GitHub</a>
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="ai-agents-mcp">AI agents (MCP)<a class="headerlink" href="#ai-agents-mcp" title="Permanent link">&para;</a></h1>
+<p><code>xpustat mcp</code> is a <a href="https://modelcontextprotocol.io">Model Context Protocol</a> server. An AI agent such as Claude Code, Claude Desktop, VS Code or Cursor can use it to ask:
+- which accelerators exist and which are free;
+- who is using them;
+- how they behaved over time.</p>
+<p>It covers this machine and any hosts you name when the server starts.</p>
+<h2 id="install-and-connect">Install and connect<a class="headerlink" href="#install-and-connect" title="Permanent link">&para;</a></h2>
+<p>The MCP SDK needs Python 3.10 or later.</p>
+<pre><code class="language-bash">pip install &quot;xpustat[mcp]&quot;
+claude mcp add xpustat -- xpustat mcp
+claude mcp add xpustat -- xpustat mcp --ssh node1 node2 --history-file ~/xpustat.sqlite
+</code></pre>
+<p>For other clients, run <code>xpustat mcp</code> as a stdio server. In a JSON client config it looks like this:</p>
+<pre><code class="language-json">{&quot;mcpServers&quot;: {&quot;xpustat&quot;: {&quot;command&quot;: &quot;xpustat&quot;, &quot;args&quot;: [&quot;mcp&quot;]}}}
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--ssh HOST ...</code></td>
+<td>hosts reached over ssh (<code>xpustat --json --meta</code> runs there)</td>
+</tr>
+<tr>
+<td><code>--hosts URL ...</code></td>
+<td>hosts running <code>xpustat --ui</code> or <code>--serve-prometheus</code></td>
+</tr>
+<tr>
+<td><code>--hosts-file FILE</code></td>
+<td>more hosts, one per line</td>
+</tr>
+<tr>
+<td><code>--history-file FILE</code></td>
+<td>the SQLite file written by <code>xpustat --ui --history-file</code>, for <code>query_history</code></td>
+</tr>
+<tr>
+<td><code>--cpu</code></td>
+<td>include the host CPU and memory as a device</td>
+</tr>
+<tr>
+<td><code>--ssh-command CMD</code></td>
+<td>command to run over ssh instead of <code>xpustat --json --meta</code>, e.g. <code>~/venv/bin/xpustat --json --meta</code></td>
+</tr>
+<tr>
+<td><code>--timeout S</code></td>
+<td>seconds per remote host (15 by default)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="tools">Tools<a class="headerlink" href="#tools" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Returns</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>find_free_devices</code></td>
+<td>devices ranked by free memory (<code>by</code>: <code>mem_free</code>, <code>mem_used</code>, <code>util</code> or <code>index</code>, as <code>--select --by</code>), optionally filtered by <code>count</code>, <code>min_free_mb</code>, <code>max_util_pct</code>, <code>vendor</code> and <code>host</code>. Each comes with the environment variable to set (<code>CUDA_VISIBLE_DEVICES</code>, <code>HIP_VISIBLE_DEVICES</code>, <code>ASCEND_RT_VISIBLE_DEVICES</code>, ... per vendor) and the torch device</td>
+</tr>
+<tr>
+<td><code>list_devices</code></td>
+<td>one compact row per accelerator; <code>detail=true</code> for every field, the UUID included</td>
+</tr>
+<tr>
+<td><code>get_device</code></td>
+<td>every field of one device and its processes</td>
+</tr>
+<tr>
+<td><code>list_processes</code></td>
+<td>processes using accelerators, largest device memory first, with the container and, on Kubernetes, the namespace and pod</td>
+</tr>
+<tr>
+<td><code>get_alerts</code></td>
+<td>active alerts: temperature, ECC errors, throttling (<code>throttled=false</code> leaves it out, as <code>--no-alert-throttle</code>), unhealthy devices, low free memory, unreachable or stale hosts</td>
+</tr>
+<tr>
+<td><code>list_hosts</code></td>
+<td>the configured hosts</td>
+</tr>
+<tr>
+<td><code>get_capabilities</code></td>
+<td>which vendor tools and bindings are installed, with the <code>--doctor</code> notes (such as what the Windows backend cannot read)</td>
+</tr>
+<tr>
+<td><code>query_history</code></td>
+<td>one metric of one device over a time window, downsampled, with min, max and mean</td>
+</tr>
+</tbody>
+</table>
+<p>The resource <code>xpustat://schema</code> is the JSON Schema of the device payload.</p>
+<h2 id="safety">Safety<a class="headerlink" href="#safety" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Read-only.</strong> Every tool only reads: nothing kills a process, resets a device or runs a shell command.</li>
+<li><strong>Fixed hosts.</strong> The model can only name hosts given on the command line.</li>
+<li><strong>Checked devices.</strong> Device ids are matched against the devices that were found.</li>
+<li><strong>Untrusted text is cleaned.</strong> Process, user, container and host names come from other users, so they are stripped of control and bidi characters and cut to a fixed length.</li>
+<li><strong>Command lines on request.</strong> Full command lines are returned only when asked for.</li>
+<li><strong>Bounded output.</strong> Lists are capped, and history is downsampled on the server.</li>
+<li><strong>No network listener.</strong> The server runs over stdio, so nothing listens on the network.</li>
+</ul>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../web-ui/" class="btn btn-neutral float-left" title="Web UI"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../deployment/" class="btn btn-neutral float-right" title="Deployment">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+        <span>
+          <a href="https://github.com/Bekhouche/xpustat" class="fa fa-github" style="color: #fcfcfc"> GitHub</a>
+        </span>
+    
+    
+      <span><a href="../web-ui/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../deployment/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "..";</script>
+    <script src="../js/theme_extra.js"></script>
+    <script src="../js/theme.js"></script>
+      <script src="../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>
