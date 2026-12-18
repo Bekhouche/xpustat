@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.0
 - `xpustat mcp`: `find_free_devices` takes `by` (as `--select --by`), `get_alerts` takes `throttled=false` (as `--no-alert-throttle`), `get_capabilities` returns the `--doctor` notes, process rows carry the Kubernetes namespace and pod, and the server takes `--ssh-command`. `docs/mcp.md` named a `--web` flag that does not exist; it is `--ui`
 - Kubernetes: processes carry `namespace`, `pod` and the container name, read from the cgroup and the kubelet's `/var/log` links (no API access); Prometheus adds them as labels and a per-pod `xpustat_pod_memory_bytes`; `--no-process-metrics` leaves out the per-PID series. The pod of a process was not found with the systemd cgroup driver or CRI-O, and with containerd the pod UID was dropped. The DaemonSet mounts `/var/log/pods` and `/var/log/containers` read-only
 - Prometheus: `uuid` is a label on every device series, not only on `xpustat_device_info`; `xpustat_ecc_uncorrected_total` and `xpustat_ecc_corrected_total` are typed `counter` instead of `gauge`
