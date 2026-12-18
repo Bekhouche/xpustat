@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Prometheus: `uuid` is a label on every device series, not only on `xpustat_device_info`; `xpustat_ecc_uncorrected_total` and `xpustat_ecc_corrected_total` are typed `counter` instead of `gauge`
 - Windows: AMD and Intel GPUs are listed through DXGI and the WDDM performance counters (`backend = "wddm"`): name, memory, utilization and, on AMD, processes with their GPU memory; no temperature or power. Before, a Windows PC with an AMD or Intel GPU showed "no accelerators detected"
 - AMD: on the `amdsmi` path, a GPU with a running process was named after that process
 - AMD: `power_limit_w` falls back to the hwmon `power1_cap` when `amd-smi` hides its limit (MI300X VF); `driver_version` on AMD

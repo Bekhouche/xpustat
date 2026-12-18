@@ -39,17 +39,17 @@ def test_to_prometheus_format_and_values():
     assert "# HELP xpustat_memory_used_bytes" in out
     assert "# TYPE xpustat_memory_used_bytes gauge" in out
     # bytes conversion
-    assert 'xpustat_memory_used_bytes{vendor="nvidia",index="0",name="L4 \\"quoted\\""} 1073741824' in lines
-    assert 'xpustat_memory_free_bytes{vendor="nvidia",index="0",name="L4 \\"quoted\\""} 3221225472' in lines
+    assert 'xpustat_memory_used_bytes{vendor="nvidia",index="0",name="L4 \\"quoted\\"",uuid="GPU-1"} 1073741824' in lines
+    assert 'xpustat_memory_free_bytes{vendor="nvidia",index="0",name="L4 \\"quoted\\"",uuid="GPU-1"} 3221225472' in lines
     # optional metrics present only when the vendor reports them
-    assert 'xpustat_utilization_percent{vendor="nvidia",index="0",name="L4 \\"quoted\\""} 33' in lines
+    assert 'xpustat_utilization_percent{vendor="nvidia",index="0",name="L4 \\"quoted\\"",uuid="GPU-1"} 33' in lines
     assert 'xpustat_utilization_percent{vendor="huawei",index="0:1",name="Ascend 910B"} 7' in lines
-    assert 'xpustat_temperature_celsius{vendor="nvidia",index="0",name="L4 \\"quoted\\""} 61' in lines
-    assert 'xpustat_power_watts{vendor="nvidia",index="0",name="L4 \\"quoted\\""} 47.5' in lines
+    assert 'xpustat_temperature_celsius{vendor="nvidia",index="0",name="L4 \\"quoted\\"",uuid="GPU-1"} 61' in lines
+    assert 'xpustat_power_watts{vendor="nvidia",index="0",name="L4 \\"quoted\\"",uuid="GPU-1"} 47.5' in lines
     assert not any(l.startswith('xpustat_temperature_celsius{vendor="apple"') for l in lines)
     # processes: only those with known memory get a sample; count includes all
-    assert 'xpustat_process_memory_bytes{vendor="nvidia",index="0",name="L4 \\"quoted\\"",pid="42",user="salah",command="python"} 536870912' in lines
-    assert 'xpustat_process_count{vendor="nvidia",index="0",name="L4 \\"quoted\\""} 2' in lines
+    assert 'xpustat_process_memory_bytes{vendor="nvidia",index="0",name="L4 \\"quoted\\"",uuid="GPU-1",pid="42",user="salah",command="python"} 536870912' in lines
+    assert 'xpustat_process_count{vendor="nvidia",index="0",name="L4 \\"quoted\\"",uuid="GPU-1"} 2' in lines
     # device info carries arch + torch device
     assert any(l.startswith('xpustat_device_info{') and 'arch="8.9"' in l and 'torch_device="cuda:0"' in l and 'uuid="GPU-1"' in l for l in lines)
     assert any('vendor="apple"' in l and 'arch="10-core"' in l and 'torch_device="mps"' in l for l in lines)
@@ -113,7 +113,7 @@ def test_prometheus_exports_mig_instances_as_devices():
     gpu.mig_instances = [MIGInstanceStat(parent_index=0, uuid="MIG-1", mem_used_mb=100, mem_total_mb=10240,
                                          gpu_instance_id=3, compute_instance_id=0, profile="1g.10gb")]
     lines = to_prometheus(col).splitlines()
-    assert 'xpustat_memory_total_bytes{vendor="nvidia",index="0/3.0",name="MIG 1g.10gb"} 10737418240' in lines
+    assert 'xpustat_memory_total_bytes{vendor="nvidia",index="0/3.0",name="MIG 1g.10gb",uuid="MIG-1"} 10737418240' in lines
     assert any('index="0/3.0"' in l and 'uuid="MIG-1"' in l for l in lines if l.startswith("xpustat_device_info"))
     assert 'xpustat_scrape_devices{vendor="nvidia"} 1' in lines      # parent GPU count unchanged
 
@@ -138,3 +138,16 @@ def test_opt_tolerates_textual_values():
     prom._opt(samples, "m", "{}", "auto")   # AMD perf_level style: skipped, no crash
     prom._opt(samples, "m", "{}", True)
     assert samples["m"] == ["m{} 2", "m{} 1"]
+
+
+def test_prometheus_uuid_on_every_device_series_and_ecc_counters():
+    nv = NvidiaGPUStat(gpu_index=0, uuid="GPU-1", name="L4", mem_used_mb=1, mem_total_mb=2,
+                       ecc_uncorrected=0, ecc_corrected=3, energy_j=10.0)
+    out = to_prometheus(XPUStatCollection(
+        nvidia=NvidiaGPUStatCollection([nv]), amd=AMDGPUStatCollection([]), gaudi=GaudiAIPStatCollection([]),
+        intel=IntelGPUStatCollection([]), huawei=HuaweiNPUStatCollection([]), hygon=HygonDCUStatCollection([]),
+        cambricon=CambriconMLUStatCollection([]), moorethreads=MooreThreadsGPUStatCollection([])))
+    samples = [l for l in out.splitlines() if l.startswith("xpustat_") and not l.startswith("xpustat_scrape_devices")]
+    assert samples and all('uuid="GPU-1"' in l for l in samples)
+    for name in ("xpustat_ecc_uncorrected_total", "xpustat_ecc_corrected_total", "xpustat_energy_joules_total"):
+        assert f"# TYPE {name} counter" in out

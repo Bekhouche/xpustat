@@ -79,8 +79,8 @@ _METRICS: List[Tuple[str, str, str]] = [
     ("xpustat_clock_mem_mhz",        "gauge", "Memory clock, MHz."),
     ("xpustat_encoder_percent",      "gauge", "Video encoder utilization."),
     ("xpustat_decoder_percent",      "gauge", "Video decoder utilization."),
-    ("xpustat_ecc_uncorrected_total", "gauge", "Uncorrected ECC errors since the driver loaded."),
-    ("xpustat_ecc_corrected_total",  "gauge", "Corrected ECC errors since the driver loaded."),
+    ("xpustat_ecc_uncorrected_total", "counter", "Uncorrected ECC errors since the driver loaded."),
+    ("xpustat_ecc_corrected_total",  "counter", "Corrected ECC errors since the driver loaded."),
     ("xpustat_throttled",            "gauge", "1 when the device is throttled for a reason other than idle."),
     ("xpustat_healthy",              "gauge", "1 when no uncorrected ECC error or hardware slowdown is reported."),
     ("xpustat_pstate",               "gauge", "NVIDIA performance state, 0 (max) to 15 (idle)."),
@@ -201,14 +201,14 @@ def _render_into(samples: Dict[str, List[str]], vendor_counts: Dict[str, int], v
         devices = devices + [m for d in devices for m in (getattr(d, "mig_instances", None) or [])]
         for dev in devices:
             base = {"vendor": vendor, "index": dev.index_label, "name": dev.name}
+            uuid = getattr(dev, "uuid", None)
+            if uuid:   # stable across reordering and *_VISIBLE_DEVICES, unlike index
+                base["uuid"] = uuid
             if host is not None:
                 base = {"host": host, **base}
             info = dict(base)
             info["arch"] = _arch(dev)
             info["torch_device"] = dev.torch_device
-            uuid = getattr(dev, "uuid", None)
-            if uuid:
-                info["uuid"] = uuid
             samples["xpustat_device_info"].append(f"xpustat_device_info{_labels(info)} 1")
 
             lbl = _labels(base)

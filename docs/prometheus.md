@@ -43,11 +43,11 @@ scrape_configs:
 
 ## Metrics
 
-All metrics are gauges. The device labels are `vendor`, `index` and `name`; `index` is the display index, `0:1` for vendors addressed as card:chip. MIG instances are exported as devices of their own with `index` of the form `parent/gi.ci`, `name` of the form `MIG 1g.10gb` and their `MIG-` UUID in `xpustat_device_info`, by the local and the cluster exporter alike; `xpustat_scrape_devices` counts parent GPUs only.
+The metrics ending in `_total` (ECC errors, energy) are counters; all the others are gauges. The device labels are `vendor`, `index`, `name` and, when the backend reports one (NVIDIA, Rebellions, FuriosaAI), `uuid`; `index` is the display index, `0:1` for vendors addressed as card:chip, and it changes when devices are hidden or reordered, so join or alert on `uuid` where it exists. MIG instances are exported as devices of their own with `index` of the form `parent/gi.ci`, `name` of the form `MIG 1g.10gb` and their `MIG-` UUID as `uuid`, by the local and the cluster exporter alike; `xpustat_scrape_devices` counts parent GPUs only.
 
 | Metric | Labels | Meaning |
 |---|---|---|
-| `xpustat_device_info` | device labels plus `arch`, `torch_device`, `uuid` (NVIDIA) | always 1; carries the static labels |
+| `xpustat_device_info` | device labels plus `arch`, `torch_device` | always 1; carries the static labels |
 | `xpustat_memory_used_bytes` | device | memory in use |
 | `xpustat_memory_total_bytes` | device | total memory; system RAM for Apple unified memory |
 | `xpustat_memory_free_bytes` | device | free memory |
@@ -67,7 +67,7 @@ All metrics are gauges. The device labels are `vendor`, `index` and `name`; `ind
 | `xpustat_process_count` | device | number of processes on the device, including those without a memory figure |
 | `xpustat_scrape_devices` | `vendor` | devices seen per vendor, including 0 for vendors not present |
 
-Memory is converted from the MB values of the API to bytes. Utilization is a percentage rather than a ratio in order to match `DCGM_FI_DEV_GPU_UTIL`.
+Memory is converted from the MB values of the API to bytes. Utilization, fan, encoder and decoder are percentages (0-100), and clocks are in MHz. dcgm-exporter moved to ratios and hertz in 4.9.0, so its utilization is not on the same scale as `xpustat_utilization_percent`.
 
 Example output from an NVIDIA host:
 
@@ -77,12 +77,12 @@ Example output from an NVIDIA host:
 xpustat_device_info{vendor="nvidia",index="0",name="NVIDIA L4",arch="8.9",torch_device="cuda:0",uuid="GPU-33e0a3e4-1cd8-aa3c-bbfc-2718461c2a32"} 1
 # HELP xpustat_memory_used_bytes Device memory in use.
 # TYPE xpustat_memory_used_bytes gauge
-xpustat_memory_used_bytes{vendor="nvidia",index="0",name="NVIDIA L4"} 6173163520
+xpustat_memory_used_bytes{vendor="nvidia",index="0",name="NVIDIA L4",uuid="GPU-33e0a3e4-1cd8-aa3c-bbfc-2718461c2a32"} 6173163520
 ```
 
 ## Grafana
 
-A per-device memory panel is `xpustat_memory_used_bytes / xpustat_memory_total_bytes`. A per-user panel is `sum by (user) (xpustat_process_memory_bytes)`; a per-container panel is the same with `by (container)`. An alert on `xpustat_healthy == 0` or `increase(xpustat_ecc_uncorrected_total[1h]) > 0` catches failing memory; `rate(xpustat_energy_joules_total[5m])` is average power. Join `xpustat_device_info` on `vendor, index, name` to display the architecture or the `torch_device` string next to a series.
+A per-device memory panel is `xpustat_memory_used_bytes / xpustat_memory_total_bytes`. A per-user panel is `sum by (user) (xpustat_process_memory_bytes)`; a per-container panel is the same with `by (container)`. An alert on `xpustat_healthy == 0` or `increase(xpustat_ecc_uncorrected_total[1h]) > 0` catches failing memory; `rate(xpustat_energy_joules_total[5m])` is average power. Join `xpustat_device_info` on `vendor, index, name` (and `uuid` where present) to display the architecture or the `torch_device` string next to a series.
 
 ## Limitations
 

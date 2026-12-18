@@ -99,7 +99,7 @@ def test_cluster_exporter_up_stale_mig_and_duplicate_hostnames():
     assert 'xpustat_host_up{host="old"} 0' in lines and 'xpustat_host_stale{host="old"} 1' in lines
     assert 'xpustat_host_up{host="d"} 0' in lines
     assert 'xpustat_memory_used_bytes{host="old",vendor="nvidia",index="0",name="L4"} 1048576' in lines  # stale snapshot kept
-    assert 'xpustat_memory_total_bytes{host="node",vendor="nvidia",index="0/3.0",name="MIG 1g.10gb"} 10737418240' in lines
+    assert 'xpustat_memory_total_bytes{host="node",vendor="nvidia",index="0/3.0",name="MIG 1g.10gb",uuid="MIG-1"} 10737418240' in lines
     info = [line for line in lines if line.startswith("xpustat_device_info") and 'index="0/3.0"' in line]
     assert info and all('uuid="MIG-1"' in line and "torch_device" not in line for line in info)
     series = _series(text)
