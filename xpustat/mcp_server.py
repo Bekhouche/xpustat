@@ -69,12 +69,14 @@ class Fleet:
     """The machines the server may query: this one plus the hosts given at start-up, nothing else."""
 
     def __init__(self, hosts: Optional[List[str]] = None, include_cpu: bool = False,
-                 timeout: float = 15.0, history_file: Optional[str] = None) -> None:
+                 timeout: float = 15.0, history_file: Optional[str] = None,
+                 ssh_command: Optional[str] = None) -> None:
         from .ui import split_hosts
         self.urls, self.ssh = split_hosts(list(hosts or []))
         self.include_cpu = include_cpu
         self.timeout = timeout
         self.history_file = history_file
+        self.ssh_command = ssh_command
 
     def names(self) -> List[str]:
         return ["local"] + self.ssh + self.urls
@@ -101,7 +103,8 @@ class Fleet:
         ssh = [h for h in targets if h in self.ssh]
         if ssh:
             from .remote import query_ssh
-            out += [h.to_dict() for h in query_ssh(ssh, include_cpu=self.include_cpu, timeout=self.timeout)]
+            out += [h.to_dict() for h in query_ssh(ssh, command=self.ssh_command, include_cpu=self.include_cpu,
+                                                   timeout=self.timeout)]
         urls = [h for h in targets if h in self.urls]
         if urls:
             from .remote import query_hosts
@@ -173,10 +176,10 @@ def list_processes(fleet: Fleet, host: Optional[str] = None, device: Optional[st
 
 
 def find_free_devices(fleet: Fleet, count: int = 1, min_free_mb: int = 0, max_util_pct: Optional[float] = None,
-                      vendor: Optional[str] = None, host: Optional[str] = None) -> dict:
+                      vendor: Optional[str] = None, host: Optional[str] = None, by: str = "mem_free") -> dict:
     from ._device import pick_remote
     hosts = fleet.snapshot(host)
-    ranked = pick_remote(hosts, n=10_000, vendor=vendor, min_free_mb=min_free_mb)
+    ranked = pick_remote(hosts, n=10_000, vendor=vendor, by=by, min_free_mb=min_free_mb)
     if max_util_pct is not None:
         ranked = [r for r in ranked if (r["util_pct"] or 0) <= max_util_pct]
     count = max(1, min(int(count), 64))
@@ -185,9 +188,10 @@ def find_free_devices(fleet: Fleet, count: int = 1, min_free_mb: int = 0, max_ut
 
 
 def get_alerts(fleet: Fleet, host: Optional[str] = None, max_temp_c: float = 85.0,
-               min_free_mb: Optional[int] = None) -> dict:
+               min_free_mb: Optional[int] = None, throttled: bool = True) -> dict:
     from .alerts import Thresholds, evaluate
-    alerts = evaluate(fleet.snapshot(host), Thresholds(max_temp_c=max_temp_c, min_free_mb=min_free_mb))
+    alerts = evaluate(fleet.snapshot(host), Thresholds(max_temp_c=max_temp_c, min_free_mb=min_free_mb,
+                                                       throttled=throttled))
     return _clean({"alerts": [a.to_dict() for a in alerts]})
 
 
@@ -205,7 +209,7 @@ def get_capabilities(fleet: Fleet) -> dict:
         rows.append({"backend": r["backend"], "devices": r["devices"], "source": r.get("backend_path"),
                      "error": r.get("error"), "query_ms": r.get("query_ms"),
                      "tools_found": [t["name"] for t in r["tools"] if t["path"]],
-                     "binding": (r["binding"] or {}).get("status")})
+                     "binding": (r["binding"] or {}).get("status"), "notes": r.get("notes") or []})
     return _clean({"xpustat_version": __version__, "backends": rows})
 
 
@@ -283,12 +287,14 @@ def build_server(fleet: Fleet):
     hosts_hint = f" Hosts: {', '.join(fleet.names())}."
     server = MCPServer(name="xpustat", version=__version__, instructions=_INSTRUCTIONS)
 
-    @server.tool(name="find_free_devices", structured_output=True, annotations=ro, description="Rank devices with the most free memory, optionally below a "
+    @server.tool(name="find_free_devices", structured_output=True, annotations=ro, description="Rank devices with the most free memory "
+                 "(by='mem_free'; or 'mem_used', 'util', 'index'), optionally below a "
                  "utilization limit, and return for each the env assignment (CUDA_VISIBLE_DEVICES, "
                  "HIP_VISIBLE_DEVICES, ASCEND_RT_VISIBLE_DEVICES, ...) and torch device to launch a job on it." + hosts_hint)
     def find_free_devices_tool(count: int = 1, min_free_mb: int = 0, max_util_pct: Optional[float] = None,
-                               vendor: Optional[str] = None, host: Optional[str] = None) -> Dict[str, Any]:
-        return _call(find_free_devices, fleet, count, min_free_mb, max_util_pct, vendor, host)
+                               vendor: Optional[str] = None, host: Optional[str] = None,
+                               by: str = "mem_free") -> Dict[str, Any]:
+        return _call(find_free_devices, fleet, count, min_free_mb, max_util_pct, vendor, host, by)
 
     @server.tool(name="list_devices", structured_output=True, annotations=ro, description="One compact row per accelerator: memory, utilization, "
                  "temperature, power, process count. detail=true returns every field the backend reads." + hosts_hint)
@@ -301,15 +307,16 @@ def build_server(fleet: Fleet):
         return _call(get_device, fleet, device, host, include_cmdline)
 
     @server.tool(name="list_processes", structured_output=True, annotations=ro, description="Processes using accelerators, largest device memory first: pid, "
-                 "user, command, memory, container. Full command lines only with include_cmdline=true." + hosts_hint)
+                 "user, command, memory, container, and Kubernetes namespace and pod. Full command lines only with include_cmdline=true." + hosts_hint)
     def list_processes_tool(host: Optional[str] = None, device: Optional[str] = None, limit: int = 20,
                             include_cmdline: bool = False) -> Dict[str, Any]:
         return _call(list_processes, fleet, host, device, limit, include_cmdline)
 
     @server.tool(name="get_alerts", structured_output=True, annotations=ro, description="Active alerts: temperature above max_temp_c, ECC errors, "
-                 "throttling, unhealthy devices, free memory below min_free_mb, unreachable hosts." + hosts_hint)
-    def get_alerts_tool(host: Optional[str] = None, max_temp_c: float = 85.0, min_free_mb: Optional[int] = None) -> Dict[str, Any]:
-        return _call(get_alerts, fleet, host, max_temp_c, min_free_mb)
+                 "throttling (unless throttled=false), unhealthy devices, free memory below min_free_mb, unreachable hosts." + hosts_hint)
+    def get_alerts_tool(host: Optional[str] = None, max_temp_c: float = 85.0, min_free_mb: Optional[int] = None,
+                        throttled: bool = True) -> Dict[str, Any]:
+        return _call(get_alerts, fleet, host, max_temp_c, min_free_mb, throttled)
 
     @server.tool(name="list_hosts", structured_output=True, annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True,
                                              openWorldHint=False),
@@ -320,7 +327,7 @@ def build_server(fleet: Fleet):
     @server.tool(name="get_capabilities", structured_output=True, annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True,
                                              openWorldHint=False),
                  description="Per vendor backend on this machine: devices found, the path used (native binding "
-                 "or vendor tool), errors and query time. Use it when a vendor shows no devices.")
+                 "or vendor tool), errors, query time and notes. Use it when a vendor shows no devices.")
     def get_capabilities_tool() -> Dict[str, Any]:
         return _call(get_capabilities, fleet)
 
@@ -349,13 +356,17 @@ def main(argv: Optional[List[str]] = None) -> None:
     parser.add_argument("--history-file", metavar="FILE",
                         help="SQLite file written by xpustat --ui --history-file, read-only, for query_history.")
     parser.add_argument("--cpu", action="store_true", help="Include the host CPU and memory as a device.")
+    parser.add_argument("--ssh-command", metavar="CMD",
+                        help="Command to run over ssh instead of 'xpustat --json --meta', "
+                             "e.g. '~/venv/bin/xpustat --json --meta'.")
     parser.add_argument("--timeout", type=float, default=15.0, help="Seconds per remote host (default 15).")
     args = parser.parse_args(argv)
     hosts = list(args.ssh) + list(args.hosts)
     if args.hosts_file:
         from .ui import read_hosts_file
         hosts += read_hosts_file(args.hosts_file)
-    fleet = Fleet(hosts, include_cpu=args.cpu, timeout=args.timeout, history_file=args.history_file)
+    fleet = Fleet(hosts, include_cpu=args.cpu, timeout=args.timeout, history_file=args.history_file,
+                  ssh_command=args.ssh_command)
     try:
         server = build_server(fleet)
     except ImportError:
