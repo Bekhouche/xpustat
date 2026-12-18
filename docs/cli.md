@@ -8,7 +8,7 @@ xpustat [-h] [-u] [-p] [-c] [-a] [-e] [-t] [-P] [-A] [-i [INTERVAL]] [-n N]
         [--ui] [--port PORT] [--host ADDR] [--hosts-file FILE] [--no-local] [--no-stream]
         [--history DURATION] [--history-file FILE] [--alert-url URL] [--alert-cooldown SECS]
         [--check] [--max-temp C] [--no-alert-throttle] [--meta] [--schema]
-        [--serve-prometheus PORT] [--cache-ttl SECS] [--doctor] [--capture [DIR]]
+        [--serve-prometheus PORT] [--no-process-metrics] [--cache-ttl SECS] [--doctor] [--capture [DIR]]
         [--hosts URL ...] [--ssh HOST ...] [--ssh-command CMD] [--timeout SECS]
         [--record FILE] [--replay FILE] [--version]
 ```
@@ -34,7 +34,7 @@ The line above was produced with `-a`. From left to right: the vendor tag, the d
 | `-u`, `--show-user` | process owner |
 | `-p`, `--show-pid` | process PID |
 | `-c`, `--show-cmd` | process command name |
-| `-k`, `--show-container` | prefix each process with its container or job: `docker:<id>`, `containerd:<id>`, `podman:<id>`, `pod:<uid>`, `slurm:<jobid>` |
+| `-k`, `--show-container` | prefix each process with its container or job: `docker:<id>`, `containerd:<id>`, `podman:<id>`, `pod:<uid>`, `slurm:<jobid>`, or `namespace/pod/container` in Kubernetes |
 | `--full-cmd` | show the full command line instead of the executable name (with `-c`); truncated at 80 characters |
 | `-a`, `--show-all` | every column: `-u -p -c -k -e -t -P -A -F -C -E -H` |
 
@@ -90,6 +90,7 @@ On a terminal, watch mode draws on the alternate screen and redraws each frame i
 | `--history-file FILE` | with `--ui`: append every frame to a SQLite file; `--replay FILE` plays it |
 | `--alert-url URL`, `--alert-cooldown SECS` | with `--ui`: POST new alerts to a webhook |
 | `--serve-prometheus PORT` | serve `/metrics` on `0.0.0.0:PORT` until interrupted, see [Prometheus](prometheus.md) |
+| `--no-process-metrics` | leave the per-process series out of `--prometheus`, `--serve-prometheus` and `--ui`'s `/metrics`; the process count and the per-pod memory stay |
 | `--cache-ttl SECS` | with `--ui` or `--serve-prometheus`: reuse a local result up to SECS old between requests |
 | `--print-completion SHELL` | print a completion script for `bash`, `zsh` or `fish`: `eval "$(xpustat --print-completion bash)"` |
 | `--version` | print the version |

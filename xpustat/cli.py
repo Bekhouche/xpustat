@@ -308,7 +308,8 @@ def _proc_repr(p, show_user: bool, show_pid: bool, show_cmd: bool,
                full_cmd: bool = False, show_container: bool = False) -> str:
     parts: List[str] = []
     if show_container and p.container:
-        parts.append(_c("34", f"[{_safe(p.container)}] "))
+        where = f"{p.namespace}/{p.pod}/{p.container}" if getattr(p, "namespace", None) else p.container
+        parts.append(_c("34", f"[{_safe(where)}] "))
     if show_user:
         parts.append(_c("32", _safe(p.username)))
     if show_cmd:
@@ -807,7 +808,7 @@ def _run_ui(args, include_cpu: bool) -> None:
                                notifier=Notifier(args.alert_url, cooldown=args.alert_cooldown))
     try:
         serve_ui(port=args.port, host=args.host or "127.0.0.1", max_age=max(args.cache_ttl, 0.0),
-                 include_cpu=include_cpu, cluster=cluster)
+                 include_cpu=include_cpu, cluster=cluster, process_metrics=not args.no_process_metrics)
     except OSError as exc:
         sys.stderr.write(f"xpustat: cannot bind {args.host or '127.0.0.1'}:{args.port}: {exc}\n")
         sys.exit(1)
@@ -1160,6 +1161,9 @@ def main() -> None:
     chk.add_argument("--no-alert-throttle", action="store_true", help="Do not alert on throttled devices.")
     srv.add_argument("--serve-prometheus", metavar="PORT", type=int, default=None,
                      help="Serve Prometheus metrics at http://0.0.0.0:PORT/metrics (fresh query per scrape).")
+    srv.add_argument("--no-process-metrics", action="store_true",
+                     help="Leave the per-process series (one per PID) out of the Prometheus output; "
+                          "the process count and per-pod memory stay.")
     srv.add_argument("--cache-ttl", metavar="SECS", type=float, default=0.0,
                      help="With --ui or --serve-prometheus: reuse a local result up to SECS old between requests.")
     parser.add_argument("--version", action="version",   version=f"xpustat {__version__}")
@@ -1237,13 +1241,14 @@ def main() -> None:
 
     if args.prometheus:
         from .prometheus import to_prometheus
-        sys.stdout.write(to_prometheus(query_all(parallel=True, include_cpu=include_cpu)))
+        sys.stdout.write(to_prometheus(query_all(parallel=True, include_cpu=include_cpu),
+                                       process_metrics=not args.no_process_metrics))
         return
 
     if args.serve_prometheus is not None:
         from .prometheus import serve
         serve(port=args.serve_prometheus, host=args.host or "0.0.0.0", max_age=max(args.cache_ttl, 0.0),
-              include_cpu=include_cpu)
+              include_cpu=include_cpu, process_metrics=not args.no_process_metrics)
         return
 
     if args.json:

@@ -32,6 +32,7 @@ _PROCESS = {
         "gpu_mem_mb": _n("integer"), "sm_pct": _n("number"), "mem_pct": _n("number"),
         "enc_pct": _n("number"), "dec_pct": _n("number"), "cmdline": _n("string"),
         "rss_mb": _n("integer"), "cpu_pct": _n("number"), "container": _n("string"),
+        "namespace": _n("string"), "pod": _n("string"),
     },
     "required": ["pid"],
     "additionalProperties": False,

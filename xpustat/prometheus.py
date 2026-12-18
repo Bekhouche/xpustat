@@ -89,6 +89,7 @@ _METRICS: List[Tuple[str, str, str]] = [
     ("xpustat_process_sm_percent",   "gauge", "Device compute utilization per process."),
     ("xpustat_process_rss_bytes",    "gauge", "Host resident memory per process."),
     ("xpustat_process_count",       "gauge", "Number of processes using the device."),
+    ("xpustat_pod_memory_bytes",    "gauge", "Device memory used per Kubernetes pod, summed over its processes."),
     ("xpustat_scrape_devices",      "gauge", "Number of devices seen in this scrape, per vendor."),
 ]
 
@@ -106,18 +107,21 @@ def _opt(samples: Dict[str, List[str]], name: str, lbl: str, value: Any) -> None
     samples[name].append(f"{name}{lbl} {_fmt(value)}")
 
 
-def to_prometheus(collection: Any, host: Optional[str] = None) -> str:
+def to_prometheus(collection: Any, host: Optional[str] = None, process_metrics: bool = True) -> str:
     """
     Render *collection* (an ``XPUStatCollection``) in Prometheus text format.
     With *host*, every sample carries a ``host`` label (the cluster exporter).
+    ``process_metrics=False`` leaves out the per-PID series, whose count grows
+    with every process started; the process count and the per-pod sums stay.
     """
     samples: Dict[str, List[str]] = {name: [] for name, _, _ in _METRICS}
     vendor_counts: Dict[str, int] = {}
-    _render_into(samples, vendor_counts, [(v, list(collection[v])) for v in collection.to_dict().keys()], host)
+    _render_into(samples, vendor_counts, [(v, list(collection[v])) for v in collection.to_dict().keys()], host,
+                 process_metrics)
     return _finish(samples, vendor_counts, host)
 
 
-def to_prometheus_hosts(hosts: List[dict]) -> str:
+def to_prometheus_hosts(hosts: List[dict], process_metrics: bool = True) -> str:
     """
     Render a ``/cluster`` host list (``to_dict()`` payloads) with a ``host`` label
     on every sample, plus ``xpustat_host_up{host} 0|1`` and ``xpustat_host_stale``.
@@ -153,7 +157,7 @@ def to_prometheus_hosts(hosts: List[dict]) -> str:
                 if isinstance(d, dict):
                     objs.append(_DictDevice(vendor, d, ProcessInfo))
             vendors.append((vendor, objs))
-        _render_into(samples, vendor_counts, vendors, label)
+        _render_into(samples, vendor_counts, vendors, label, process_metrics)
     samples["xpustat_host_up"] = up_lines
     samples["xpustat_host_stale"] = stale_lines
     return _finish(samples, vendor_counts, None, metrics=_METRICS + _HOST_METRICS)
@@ -194,7 +198,8 @@ class _DictDevice:
         return self._d.get(name)
 
 
-def _render_into(samples: Dict[str, List[str]], vendor_counts: Dict[str, int], vendors, host: Optional[str]) -> None:
+def _render_into(samples: Dict[str, List[str]], vendor_counts: Dict[str, int], vendors, host: Optional[str],
+                 process_metrics: bool = True) -> None:
     for vendor, devices in vendors:
         vendor_counts[vendor] = vendor_counts.get(vendor, 0) + len(devices)
         # MIG instances are exported as devices of their own, labelled parent/gi.ci.
@@ -247,9 +252,19 @@ def _render_into(samples: Dict[str, List[str]], vendor_counts: Dict[str, int], v
             procs = getattr(dev, "processes", []) or []
             samples["xpustat_process_count"].append(
                 f"xpustat_process_count{lbl} {len(procs)}")
+            pods: Dict[Tuple[Optional[str], str], int] = {}
             for p in procs:
+                pod = getattr(p, "pod", None)
+                if pod and p.gpu_mem_mb is not None:
+                    key = (getattr(p, "namespace", None), pod)
+                    pods[key] = pods.get(key, 0) + int(p.gpu_mem_mb)
+            for (ns, pod), mb in pods.items():
+                samples["xpustat_pod_memory_bytes"].append(
+                    f"xpustat_pod_memory_bytes{_labels({**base, 'namespace': ns, 'pod': pod})} {mb * _MIB}")
+            for p in procs if process_metrics else ():
                 plbl = _labels({**base, "pid": p.pid, "user": p.username, "command": p.command,
-                                "container": getattr(p, "container", None)})
+                                "container": getattr(p, "container", None),
+                                "namespace": getattr(p, "namespace", None), "pod": getattr(p, "pod", None)})
                 if p.gpu_mem_mb is not None:
                     samples["xpustat_process_memory_bytes"].append(
                         f"xpustat_process_memory_bytes{plbl} {int(p.gpu_mem_mb) * _MIB}")
@@ -284,6 +299,7 @@ def _finish(samples: Dict[str, List[str]], vendor_counts: Dict[str, int], host: 
 
 class _Handler(BaseHTTPRequestHandler):
     query = None  # set by serve()
+    process_metrics = True
 
     def do_GET(self) -> None:  # noqa: N802  (http.server API)
         path = self.path.split("?", 1)[0]
@@ -298,7 +314,7 @@ class _Handler(BaseHTTPRequestHandler):
                 body = stats.to_json(metadata=True).encode("utf-8")
                 ctype = "application/json; charset=utf-8"
             else:
-                body = to_prometheus(stats).encode("utf-8")
+                body = to_prometheus(stats, process_metrics=type(self).process_metrics).encode("utf-8")
             status = 200
         except Exception as exc:  # never take the exporter down on a vendor hiccup
             body = f"# xpustat error: {exc}\n".encode("utf-8")
@@ -323,7 +339,7 @@ def _server_class(host: str):
 
 
 def serve(port: int = 9400, host: str = "0.0.0.0", query=None, max_age: float = 0.0,
-          include_cpu: bool = False) -> None:
+          include_cpu: bool = False, process_metrics: bool = True) -> None:
     """
     Serve ``/metrics`` (Prometheus text) and ``/json`` (``to_json(metadata=True)``,
     read by ``xpustat --hosts``) forever. Each request triggers a fresh ``query_all()``.
@@ -336,12 +352,13 @@ def serve(port: int = 9400, host: str = "0.0.0.0", query=None, max_age: float = 
         max_age: with the default query, serve a result up to this many
                seconds old instead of re-querying on every scrape.
         include_cpu: with the default query, also export the host CPU.
+        process_metrics: False leaves out the per-PID series.
     """
     if query is None:
         from .xpu import query_all
         query = lambda: query_all(max_age=max_age if max_age > 0 else None, include_cpu=include_cpu)
 
-    handler = type("XPUStatHandler", (_Handler,), {"query": staticmethod(query)})
+    handler = type("XPUStatHandler", (_Handler,), {"query": staticmethod(query), "process_metrics": process_metrics})
     server = _server_class(host)((host, port), handler)
     sys.stderr.write(f"xpustat: serving Prometheus metrics on http://{f'[{host}]' if ':' in host else host}:{port}/metrics\n")
     try:
