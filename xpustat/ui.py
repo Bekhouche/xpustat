@@ -360,7 +360,7 @@ class _UIHandler(_Handler):
             return
         if path == "/metrics" and col is not None and col.remote:
             try:
-                body = to_prometheus_hosts(col.hosts()).encode("utf-8")
+                body = to_prometheus_hosts(col.hosts(), type(self).process_metrics).encode("utf-8")
                 self._send(200, "text/plain; version=0.0.4; charset=utf-8", body)
             except Exception as exc:
                 self._send(500, "text/plain; charset=utf-8", f"# xpustat error: {exc}\n".encode("utf-8"))
@@ -390,15 +390,16 @@ class _ServerV6(ThreadingHTTPServer):
 
 
 def make_handler(query: Callable[[], Any], cluster: Optional[ClusterCollector] = None,
-                 interval: float = 2.0) -> type:
+                 interval: float = 2.0, process_metrics: bool = True) -> type:
     return type("XPUStatUIHandler", (_UIHandler,),
                 {"query": staticmethod(query), "cluster": cluster, "interval": float(interval),
-                 "page": PAGE.encode("utf-8")})
+                 "page": PAGE.encode("utf-8"), "process_metrics": process_metrics})
 
 
 def serve_ui(port: int = 9400, host: str = "127.0.0.1", query: Optional[Callable[[], Any]] = None,
              max_age: float = 0.0, include_cpu: bool = False,
-             cluster: Optional[ClusterCollector] = None, interval: float = 2.0) -> None:
+             cluster: Optional[ClusterCollector] = None, interval: float = 2.0,
+             process_metrics: bool = True) -> None:
     """
     Serve the page at ``/`` plus ``/cluster``, ``/history``, ``/alerts``, ``/free``,
     ``/json`` and ``/metrics``, forever.
@@ -412,6 +413,7 @@ def serve_ui(port: int = 9400, host: str = "127.0.0.1", query: Optional[Callable
         cluster: a :class:`ClusterCollector`; one for the local machine is made
             when omitted, so history and alerts work in local mode too.
         interval: refresh period when no collector is given.
+        process_metrics: False leaves the per-PID series out of ``/metrics``.
     """
     if query is None:
         from .xpu import query_all
@@ -422,7 +424,7 @@ def serve_ui(port: int = 9400, host: str = "127.0.0.1", query: Optional[Callable
         cluster = ClusterCollector(interval=interval, local=query, history=History(), thresholds=Thresholds())
     elif cluster.local is True:  # the CLI asks for the local machine; wire the query in
         cluster.local = query
-    handler = make_handler(query, cluster, cluster.interval)
+    handler = make_handler(query, cluster, cluster.interval, process_metrics)
     host = host.strip("[]")
     server = (_ServerV6 if ":" in host else ThreadingHTTPServer)((host, port), handler)
     shown = "localhost" if host in ("0.0.0.0", "::", "") else f"[{host}]" if ":" in host else host
@@ -544,7 +546,7 @@ function isFree(d){var t=d.mem_total_mb||0,u=d.mem_used_mb||0,util=first(d,"util
 function pushHist(key,util,mem,t){var h=state.hist[key]||(state.hist[key]={u:[],m:[],t:0});if(t&&h.t&&t<=h.t)return h;h.t=t||h.t;h.u.push(util==null?null:+util);h.m.push(mem==null?null:+mem);if(h.u.length>240){h.u.shift();h.m.shift()}return h}
 function seedHistory(){var x=new XMLHttpRequest();x.open("GET","history?t="+Date.now(),true);x.onload=function(){try{var d=JSON.parse(x.responseText);Object.keys(d.hosts||{}).forEach(function(h){Object.keys(d.hosts[h]).forEach(function(k){var se=d.hosts[h][k],key=h+"|"+k.replace(/:/,"|"),n=se.t.length,u=[],m=[];for(var i=Math.max(0,n-240);i<n;i++){u.push(se.util[i]);m.push(se.mem_total[i]>0&&se.mem_used[i]!=null?se.mem_used[i]/se.mem_total[i]*100:null)}state.hist[key]={u:u,m:m,t:n?se.t[n-1]:0}})});state.seeded=true;render()}catch(e){state.seeded=true}};x.onerror=function(){state.seeded=true};x.send()}
 function userOf(d,u){if(!u)return true;return (d.processes||[]).some(function(p){return p.username===u})}
-function matches(d,text){if(!text)return true;text=text.toLowerCase();var hay=[d.name||"",idxOf(d)];(d.processes||[]).forEach(function(p){hay.push(p.username||"",p.command||"",p.cmdline||"",p.container||"",String(p.pid||""))});return hay.join(" ").toLowerCase().indexOf(text)>=0}
+function matches(d,text){if(!text)return true;text=text.toLowerCase();var hay=[d.name||"",idxOf(d)];(d.processes||[]).forEach(function(p){hay.push(p.username||"",p.command||"",p.cmdline||"",p.container||"",p.namespace||"",p.pod||"",String(p.pid||""))});return hay.join(" ").toLowerCase().indexOf(text)>=0}
 
 function render(){var data=state.data;if(!data)return;var hosts=data.hosts||[];
 var fh=$("fHost").value,fv=$("fVendor").value,ft=$("fText").value.trim(),fu=$("fUser").value;
@@ -611,7 +613,7 @@ if(v==="cpu"){out+='<div class="kv">'+kv("cores",(d.cores_physical!=null?d.cores
 if(d.per_core_pct&&d.per_core_pct.length)out+='<div class="kv" style="margin-top:4px">'+kv("per core",d.per_core_pct.map(function(x){return num(x)}).join(" "))+'</div>'}
 else{out+='<div class="kv">'+kv("uuid",d.uuid)+kv("free",d.mem_free_mb!=null?fmtInt(d.mem_free_mb)+" MB":null)+kv("mem util",d.mem_util_pct!=null?num(d.mem_util_pct)+"%":null)+kv("hotspot",d.temp_hotspot_c!=null?num(d.temp_hotspot_c)+"°C":null)+kv("mem temp",d.temp_mem_c!=null?num(d.temp_mem_c)+"°C":null)+kv("enc/dec",d.enc_pct!=null||d.dec_pct!=null?num(d.enc_pct)+"% / "+num(d.dec_pct)+"%":null)+kv("ECC corr",d.ecc_corrected)+kv("ECC uncorr",d.ecc_uncorrected)+kv("throttle",(d.throttle_reasons||[]).join(", ")||null)+kv("energy",d.energy_j!=null?num(d.energy_j/1000,1)+" kJ":null)+kv("PCIe",d.pcie_gen!=null?"gen "+d.pcie_gen+" x"+(d.pcie_width||"?"):null)+kv("ANE",d.ane_power_w!=null?num(d.ane_power_w,2)+" W":null)+kv("unified",d.unified_memory===true?"yes":null)+kv("bdf",d.bdf)+kv("nvpmodel",d.nvpmodel)+'</div>'}
 if(ps.length){out+='<table class="procs"><thead><tr><th>pid</th><th>user</th><th class="num">dev mem</th><th class="num">sm%</th><th class="num">rss</th><th class="num">cpu%</th><th>container / job</th><th>command</th></tr></thead><tbody>';
-ps.forEach(function(p){out+='<tr><td>'+esc(p.pid)+'</td><td>'+esc(p.username||"")+'</td><td class="num">'+(p.gpu_mem_mb!=null?fmtInt(p.gpu_mem_mb)+" MB":"–")+'</td><td class="num">'+(p.sm_pct!=null?num(p.sm_pct)+"%":"–")+'</td><td class="num">'+(p.rss_mb!=null?fmtInt(p.rss_mb)+" MB":"–")+'</td><td class="num">'+(p.cpu_pct!=null?num(p.cpu_pct)+"%":"–")+'</td><td>'+esc(p.container||"")+'</td><td class="cmd" title="'+esc(p.cmdline||p.command||"")+'">'+esc(p.cmdline||p.command||"")+'</td></tr>'});out+='</tbody></table>'}
+ps.forEach(function(p){out+='<tr><td>'+esc(p.pid)+'</td><td>'+esc(p.username||"")+'</td><td class="num">'+(p.gpu_mem_mb!=null?fmtInt(p.gpu_mem_mb)+" MB":"–")+'</td><td class="num">'+(p.sm_pct!=null?num(p.sm_pct)+"%":"–")+'</td><td class="num">'+(p.rss_mb!=null?fmtInt(p.rss_mb)+" MB":"–")+'</td><td class="num">'+(p.cpu_pct!=null?num(p.cpu_pct)+"%":"–")+'</td><td>'+esc(p.namespace?p.namespace+"/"+p.pod+"/"+(p.container||""):p.container||"")+'</td><td class="cmd" title="'+esc(p.cmdline||p.command||"")+'">'+esc(p.cmdline||p.command||"")+'</td></tr>'});out+='</tbody></table>'}
 else out+='<div class="dim" style="margin-top:4px">no processes reported</div>';
 return out}
 function kv(k,v){return (v==null||v==="")?"":'<span>'+esc(k)+' <b>'+esc(v)+'</b></span>'}

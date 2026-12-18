@@ -81,7 +81,7 @@ def test_enrich_full_and_to_dict():
     assert p.pid == os.getpid() and p.gpu_mem_mb == 42 and p.sm_pct == 7 and p.rss_mb
     d = p.to_dict()
     assert set(d) == {"pid", "username", "command", "gpu_mem_mb", "sm_pct", "mem_pct", "enc_pct", "dec_pct",
-                      "cmdline", "rss_mb", "cpu_pct", "container"}
+                      "cmdline", "rss_mb", "cpu_pct", "container", "namespace", "pod"}
     gone = enrich_full(4194303, "ghost", gpu_mem_mb=None)
     assert gone.username == "?" and gone.command == "ghost" and gone.cmdline is None and gone.container is None
     assert ProcessInfo(pid=1, username="u", command="c", gpu_mem_mb=None).to_dict()["sm_pct"] is None

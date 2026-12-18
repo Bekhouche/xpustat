@@ -78,7 +78,8 @@ Every device object has these, whatever the vendor. They are provided by `Device
 | `sm_pct`, `mem_pct`, `enc_pct`, `dec_pct` | the process's own compute, memory-bandwidth, encoder and decoder utilization; NVIDIA only, `None` elsewhere |
 | `cmdline` | full command line when readable |
 | `rss_mb`, `cpu_pct` | host resident memory and CPU usage of the process; `cpu_pct` is measured since the previous query in the same Python process, so the first reading for a process is `None` |
-| `container` | `docker:<12 hex>`, `containerd:<id>`, `podman:<id>`, `pod:<uid>` or `slurm:<jobid>` from the process's cgroup; `None` on the bare host or outside Linux |
+| `container` | `docker:<12 hex>`, `containerd:<id>`, `podman:<id>`, `pod:<uid>` or `slurm:<jobid>` from the process's cgroup; `None` on the bare host or outside Linux. In a Kubernetes pod whose names are readable from `/var/log` (see [Prometheus](prometheus.md#kubernetes)), the Kubernetes container name |
+| `namespace`, `pod` | Kubernetes namespace and pod name; `pod` is the pod UID when the name is not readable; `None` outside Kubernetes |
 
 ### Vendor-specific fields
 

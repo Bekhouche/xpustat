@@ -1,5 +1,6 @@
 # One xpustat exporter per node, scraped by Prometheus through the pod
 # annotations. hostPID lets the exporter see process names and containers;
+# the read-only /var/log mounts give it the namespace, pod and container names;
 # the NVIDIA device plugin exposes nvidia-smi through the runtime.
 apiVersion: apps/v1
 kind: DaemonSet
@@ -33,6 +34,9 @@ spec:
           env:
             - {name: NVIDIA_VISIBLE_DEVICES, value: all}
             - {name: NVIDIA_DRIVER_CAPABILITIES, value: utility}
+          volumeMounts:
+            - {name: pod-logs, mountPath: /var/log/pods, readOnly: true}
+            - {name: container-logs, mountPath: /var/log/containers, readOnly: true}
           securityContext:
             privileged: false
           readinessProbe:
@@ -43,3 +47,6 @@ spec:
               command: ["xpustat", "--check", "--max-temp", "0", "--no-alert-throttle"]
             periodSeconds: 60
             timeoutSeconds: 20
+      volumes:
+        - {name: pod-logs, hostPath: {path: /var/log/pods}}
+        - {name: container-logs, hostPath: {path: /var/log/containers}}

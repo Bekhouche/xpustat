@@ -57,7 +57,8 @@ def _process_rows(host: str, vendor: str, d: dict, include_cmdline: bool) -> Lis
             continue
         row = {"host": host, "vendor": vendor, "index": _label(vendor, d), "pid": p.get("pid"),
                "username": p.get("username"), "command": p.get("command"),
-               "gpu_mem_mb": p.get("gpu_mem_mb"), "container": p.get("container")}
+               "gpu_mem_mb": p.get("gpu_mem_mb"), "container": p.get("container"),
+               "namespace": p.get("namespace"), "pod": p.get("pod")}
         if include_cmdline:
             row["cmdline"] = p.get("cmdline")
         rows.append(row)
