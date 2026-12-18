@@ -113,3 +113,31 @@ def test_server_over_stdio():
                 res = await s.call_tool("list_devices", {"host": "elsewhere"})
                 assert res.is_error and "configured hosts" in res.content[0].text
     anyio.run(run)
+
+
+def test_cli_parity_options():
+    f = _Fleet(HOSTS)
+    by_util = ms.find_free_devices(f, count=3, by="util")["devices"]
+    assert [d["host"] for d in by_util][:2] == ["local", "node1"] and by_util[0]["index"] == "1"   # 0 % then 3 %
+    with pytest.raises(ValueError):
+        ms.find_free_devices(f, by="fastest")
+    hot = [dict(h) for h in HOSTS]
+    hot[1] = {**hot[1], "devices": {"nvidia": [{**_gpu(0, 0, 81920, 3), "throttled": True, "throttle_reasons": ["power_cap"]}]}}
+    assert any(a["key"].endswith(":throttled") for a in ms.get_alerts(_Fleet(hot))["alerts"])
+    assert not any(a["key"].endswith(":throttled") for a in ms.get_alerts(_Fleet(hot), throttled=False)["alerts"])
+
+
+def test_capabilities_keep_doctor_notes(monkeypatch):
+    from xpustat import doctor
+    monkeypatch.setattr(doctor, "diagnose", lambda include_cpu=False: [
+        {"backend": "amd", "devices": 1, "backend_path": "wddm", "error": None, "query_ms": 3, "tools": [],
+         "binding": None, "notes": ["Windows: read through DXGI"]}])
+    assert ms.get_capabilities(_Fleet(HOSTS))["backends"][0]["notes"] == ["Windows: read through DXGI"]
+
+
+def test_ssh_command_reaches_query_ssh(monkeypatch):
+    from xpustat import remote
+    seen = {}
+    monkeypatch.setattr(remote, "query_ssh", lambda hosts, command=None, **kw: seen.update(command=command) or [])
+    ms.Fleet(["node1"], ssh_command="~/venv/bin/xpustat --json --meta").snapshot("node1")
+    assert seen["command"] == "~/venv/bin/xpustat --json --meta"
